@@ -502,6 +502,17 @@ static void load(istringstream& is, bool check = false) {
     }
 }
 
+// rules() prints the rules of the given variant.
+
+static void rules(istringstream& is) {
+
+    string token;
+    if (is >> token && variants.find(token) != variants.end())
+        sync_cout << variants.find(token) << sync_endl;
+    else
+        sync_cout << "No such variant: " << token << sync_endl;
+}
+
 // Waits for a command from the stdin, parses it, and then calls the appropriate
 // function. It also intercepts an end-of-file (EOF) indication from the stdin to ensure a
 // graceful exit if the GUI dies unexpectedly. When called with some command-line arguments,
@@ -670,6 +681,8 @@ void UCIEngine::loop() {
         }  // continue reading stdin
         else if (token == "check")
             load(is, true);
+        else if (token == "rules")
+            rules(is);
         // UCI-Cyclone omits the "position" keyword
         else if (token == "fen" || token == "startpos")
         {
