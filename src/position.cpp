@@ -57,9 +57,9 @@ static Key hand(Piece pc, int count) {
 }
 
 
-/// operator<<(Position) returns an ASCII representation of the position
+/// print_board_diagram() prints only the board diagram, without technical information
 
-std::ostream& operator<<(std::ostream& os, const Position& pos) {
+std::ostream& print_board_diagram(std::ostream& os, const Position& pos) {
 
     os << "\n ";
     for (File f = FILE_A; f <= pos.max_file(); ++f)
@@ -109,6 +109,17 @@ std::ostream& operator<<(std::ostream& os, const Position& pos) {
     for (File f = FILE_A; f <= pos.max_file(); ++f)
         os << "   " << char('a' + f);
     os << "\n";
+
+    return os;
+}
+
+
+/// operator<<(Position) returns an ASCII representation of the position
+
+std::ostream& operator<<(std::ostream& os, const Position& pos) {
+
+    print_board_diagram(os, pos);
+
     os << "\nFen: " << pos.fen() << "\nSfen: " << pos.fen(true) << "\nKey: " << std::hex
        << std::uppercase << std::setfill('0') << std::setw(16) << pos.key() << std::setfill(' ')
        << std::dec << "\nCheckers: ";

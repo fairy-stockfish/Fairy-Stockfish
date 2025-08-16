@@ -417,6 +417,7 @@ class Position {
 };
 
 std::ostream& operator<<(std::ostream& os, const Position& pos);
+std::ostream& print_board_diagram(std::ostream& os, const Position& pos);
 
 inline const Variant* Position::variant() const {
     assert(var != nullptr);
