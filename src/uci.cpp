@@ -28,6 +28,7 @@
 #include <string>
 
 #include "benchmark.h"
+#include "description.h"
 #include "engine.h"
 #include "memory.h"
 #include "movegen.h"
@@ -507,8 +508,9 @@ static void load(istringstream& is, bool check = false) {
 static void rules(istringstream& is) {
 
     string token;
-    if (is >> token && variants.find(token) != variants.end())
-        sync_cout << variants.find(token) << sync_endl;
+    auto   it = is >> token ? variants.find(token) : variants.end();
+    if (it != variants.end())
+        sync_cout << describe_variant(it->first, it->second) << sync_endl;
     else
         sync_cout << "No such variant: " << token << sync_endl;
 }

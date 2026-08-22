@@ -21,6 +21,7 @@
 #include <iterator>
 #include <string>
 
+#include "description.h"
 #include "engine.h"
 #include "evaluate.h"
 #include "misc.h"
@@ -223,10 +224,11 @@ std::string StateMachine::highlight(std::string square) {
 static void rules(std::istringstream& is) {
 
     std::string token;
-    if (is >> token && variants.find(token) != variants.end())
-        sync_cout << variants.find(token) << sync_endl;
+    auto        it = is >> token ? variants.find(token) : variants.end();
+    if (it != variants.end())
+        sync_cout << describe_variant(it->first, it->second) << sync_endl;
     else
-        sync_cout << "Error (unkown command): " << token << sync_endl;
+        sync_cout << "Error (unknown variant): " << token << sync_endl;
 }
 
 /// StateMachine::process_command() processes commands of the XBoard protocol.
