@@ -185,13 +185,31 @@ struct Variant {
     CastlingRights   castlingWins                 = NO_CASTLING;
 
     // Derived properties
-    Bitboard    boardBB            = 0;
-    bool        fastAttacks        = true;
-    bool        fastAttacks2       = true;
-    bool        fastAttacksXiangqi = true;
-    bool        fastAttacksJanggi  = true;
-    bool        fastLegal          = true;
-    std::string nnueAlias          = "";
+    Bitboard boardBB            = 0;
+    bool     fastAttacks        = true;
+    bool     fastAttacks2       = true;
+    bool     fastAttacksXiangqi = true;
+    bool     fastAttacksJanggi  = true;
+    bool     fastLegal          = true;
+    // Data for the generic fast attackers_to(): leaper groups and rook/bishop line riders
+    struct AttackLeaperTerm {
+        PieceType table;
+        int       count;
+        PieceType types[8];
+    };
+    struct AttackRiderEntry {
+        PieceType pt;
+        PieceType table;
+    };
+    bool             fastAttacksData   = false;
+    int              attackLeaperCount = 0;
+    AttackLeaperTerm attackLeapers[12];
+    const Bitboard*  attackLeaperPtr[COLOR_NB][12];
+    int              attackRookFullCount = 0, attackRookPartialCount = 0, attackBishopFullCount = 0,
+        attackBishopPartialCount = 0;
+    PieceType        attackRookFull[8], attackBishopFull[8];
+    AttackRiderEntry attackRookPartial[8], attackBishopPartial[8];
+    std::string      nnueAlias = "";
     // NNUE feature layouts: with king buckets (HalfKA) if the variant has a
     // piece that is always present exactly once, and without (A)
     NnueLayout             nnueLayouts[NNUE_LAYOUT_NB];
