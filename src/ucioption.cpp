@@ -63,6 +63,7 @@ void init_variant(const Variant* v) {
         return;
     pieceMap.init(v);
     Bitboards::init_pieces();
+    update_move_buffer_capacity(v);
     currentVariant = v;
 }
 
