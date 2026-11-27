@@ -351,9 +351,14 @@ top:
     case PROBCUT_INIT :
     case QCAPTURE_INIT :
         cur = endBadCaptures = moves;
-        endCur = endCaptures = generate<CAPTURES>(pos, cur);
+        endCur               = generate<CAPTURES>(pos, cur);
 
         score<CAPTURES>();
+        // The depth is only positive in the main search, and not set for ProbCut
+        if (pos.walling())
+            walling_post_process(pos, cur, endCur, stage == CAPTURE_INIT ? depth : 0,
+                                 stage == CAPTURE_INIT ? ply : 0);
+        endCaptures = endCur;
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
         ++stage;
         goto top;
@@ -379,9 +384,12 @@ top:
                 endCur = endGenerated = endCaptures;
             else
             {
-                endCur = endGenerated = generate<QUIETS>(pos, cur);
+                endCur = generate<QUIETS>(pos, cur);
 
                 score<QUIETS>();
+                if (pos.walling())
+                    walling_post_process(pos, cur, endCur, depth, ply);
+                endGenerated = endCur;
                 partial_insertion_sort(cur, endCur, -3560 * depth);
             }
         }

@@ -2304,6 +2304,18 @@ void update_all_stats(const Position& pos,
       std::min(133 * depth - 81, 1487) + 364 * (bestMove == ttMove) + (ss - 1)->statScore / 28;
     int malus = std::min(968 * depth - 235, 2244);
 
+    // In walling variants the twins of a piece move (differing only in the wall square) share
+    // all histories but the gate history. They get one malus for the piece move, and none if
+    // it is the piece move of the best move.
+    ValueList<int, 2 * SEARCHEDLIST_CAPACITY + 1> seen;
+    seen.push_back(from_to(bestMove));
+    auto firstMalus = [&](Move m) {
+        if (std::find(seen.begin(), seen.end(), from_to(m)) != seen.end())
+            return false;
+        seen.push_back(from_to(m));
+        return true;
+    };
+
     if (!PvNode)
         // Important: don't remove the cast to a 64-bit number else the multiplication
         // can overflow on 32-bit platforms which would change the bench signature
@@ -2318,8 +2330,7 @@ void update_all_stats(const Position& pos,
         for (Move move : quietsSearched)
         {
             actualMalus = actualMalus * 921 / 1024;
-            // The same move with another wall placement shares the histories of the best move
-            if (pos.walling() && from_to(move) == from_to(bestMove))
+            if (pos.walling() && !firstMalus(move))
                 workerThread.gateHistory[pos.side_to_move()][gating_square(move)] << -actualMalus;
             else
                 update_quiet_histories(pos, ss, workerThread, move, -actualMalus);
@@ -2344,7 +2355,7 @@ void update_all_stats(const Position& pos,
     {
         movedPiece    = pos.moved_piece(move);
         capturedPiece = type_of(pos.piece_on(to_sq(move)));
-        if (!(pos.walling() && from_to(move) == from_to(bestMove)))
+        if (!pos.walling() || firstMalus(move))
             captureHistory[movedPiece][to_sq(move)][capturedPiece] << -malus * 1489 / 1024;
         if (pos.walling())
             workerThread.gateHistory[pos.side_to_move()][gating_square(move)] << -malus;

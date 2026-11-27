@@ -143,6 +143,9 @@ void TimeManagement::init(const Position&     pos,
                  * originalTimeAdjust;
 
         maxScale = std::min(6.873, maxConstant + ply / 12.352);
+
+        if (pos.walling_rule() == DUCK)
+            optScale *= 0.35;
     }
 
     // x moves in y seconds (+ z increment)
