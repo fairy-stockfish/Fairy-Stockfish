@@ -49,6 +49,8 @@ void initialize_stockfish() {
   Bitboards::init();
   Position::init();
   Bitbases::init();
+  // Piece tables were reset above, so the next init_variant() must rebuild them
+  UCI::reset_variant_cache();
 }
 
 #define DELIM " "
@@ -486,6 +488,7 @@ namespace ffish {
     if (!Board::sfInitialized)
       initialize_stockfish();
     variants.parse_istream<false>(ss);
+    UCI::reset_variant_cache();
     Options["UCI_Variant"].set_combo(variants.get_keys());
     Board::sfInitialized = true;
   }
