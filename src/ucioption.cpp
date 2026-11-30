@@ -54,10 +54,22 @@ std::set<string> standard_variants = {
   "atomic",  "capablanca", "gothic",       "janus",      "caparandom", "grand",    "shogi",
   "xiangqi", "duck",       "berolina",     "spartan"};
 
+// The variant the global piece tables are currently built for. Rebuilding them is
+// expensive, so skip it when the requested variant is already the active one.
+static const Variant* currentVariant = nullptr;
+
 void init_variant(const Variant* v) {
+    if (v == currentVariant)
+        return;
     pieceMap.init(v);
     Bitboards::init_pieces();
+    currentVariant = v;
 }
+
+// Forces the next init_variant() call to rebuild the piece tables. Needed whenever
+// the tables are reset outside of init_variant(), and used as a safeguard when
+// variant definitions are (re)loaded.
+void reset_variant_cache() { currentVariant = nullptr; }
 
 /// 'On change' actions, triggered by an option's value change
 // The bindings (pyffish, ffish.js) use the options without an engine
@@ -104,6 +116,7 @@ static void on_variant_path(const Option& o) {
     while (std::getline(ss, path, SepChar))
         variants.parse<false>(path);
 
+    reset_variant_cache();
     Options["UCI_Variant"].set_combo(variants.get_keys());
 }
 static void on_variant_set(const Option& o) {
