@@ -64,8 +64,9 @@ void init_variant(const Variant* v) {
     currentVariant = v;
 }
 
-// Must be called whenever variant definitions are (re)loaded, since a redefined
-// variant may reuse the address of the old one.
+// Forces the next init_variant() call to rebuild the piece tables. Needed whenever
+// the tables are reset outside of init_variant(), and used as a safeguard when
+// variant definitions are (re)loaded.
 void reset_variant_cache() {
     currentVariant = nullptr;
 }
