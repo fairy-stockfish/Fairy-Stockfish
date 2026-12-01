@@ -2645,6 +2645,8 @@ void Position::do_null_move(StateInfo& newSt, TranspositionTable& tt) {
     st->pliesFromNull = 0;
 
     st->capturedPiece = NO_PIECE;
+    st->move          = Move::null();
+    st->pass          = false;
 
     sideToMove = ~sideToMove;
 
@@ -3033,6 +3035,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
                     {
                         assert(moveRepetition == 4);
                         if (!stp->previous->previous->capturedPiece
+                            && stp->previous->previous->move.is_ok()
                             && from_sq(stp->move) == to_sq(stp->previous->previous->move))
                         {
                             result = VALUE_MATE;
@@ -3358,7 +3361,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
 
 Bitboard Position::chased() const {
     Bitboard b = 0;
-    if (st->move == MOVE_NONE)
+    if (!st->move.is_ok())
         return b;
 
     Bitboard pins = blockers_for_king(sideToMove);
