@@ -383,9 +383,16 @@ Option::Option(const char* v, const char* cur, OnChange f) :
     currentValue = cur;
 }
 
+// Spin values are accepted if strtod() parses them (see value_in_range()), so read
+// them the same way. Some of them may be fractional (e.g. Skill Level).
 Option::operator int() const {
     assert(type == "check" || type == "spin");
-    return (type == "spin" ? std::stoi(currentValue) : currentValue == "true");
+    return (type == "spin" ? int(std::stod(currentValue)) : currentValue == "true");
+}
+
+double Option::as_double() const {
+    assert(type == "spin");
+    return std::stod(currentValue);
 }
 
 Option::operator std::string() const {

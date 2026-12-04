@@ -81,6 +81,7 @@ class Option {
     Option& operator=(const std::string&);
     void    operator<<(const Option&);
     operator int() const;
+    double as_double() const;
     operator std::string() const;
     bool              operator==(const char*) const;
     bool              operator!=(const char*) const;

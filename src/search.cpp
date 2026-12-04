@@ -155,18 +155,18 @@ Value value_draw(size_t nodes) { return VALUE_DRAW - 1 + Value(nodes & 0x2); }
 // is rounded up or down non-deterministically, such that the average integer
 // skill level corresponds to the floating point one.
 struct Skill {
-    Skill(int skill_level, int uci_elo) {
+    Skill(double skill_level, int uci_elo) {
         if (uci_elo)
         {
             double shiftedElo = uci_elo - 1346.6;
             level             = std::clamp(shiftedElo > 0 ? std::pow(shiftedElo / 143.4, 1 / 0.806)
                                                           : shiftedElo / 143.4 + std::pow(shiftedElo / 500, 5),
                                -20.0, 20.0);
-            PRNG rng(now());  // local: Skill is constructed concurrently by all threads
-            level = int(level) + ((level - int(level)) * 1024 > rng.rand<unsigned>() % 1024);
         }
         else
-            level = double(skill_level);
+            level = skill_level;
+        PRNG rng(now());  // local: Skill is constructed concurrently by all threads
+        level = int(level) + ((level - int(level)) * 1024 > rng.rand<unsigned>() % 1024);
     }
     bool enabled() const { return level < 20.0; }
     bool time_to_pick(Depth depth) const { return depth == 1 + std::max(int(level), 0); }
@@ -311,10 +311,12 @@ void Search::Worker::start_searching() {
                                               - limits.inc[rootPos.side_to_move()]);
 
     Worker* bestThread = this;
-    Skill   skill =
-      Skill(options["Skill Level"], options["UCI_LimitStrength"] ? int(options["UCI_Elo"]) : 0);
 
-    if (!limits.depth && !skill.enabled() && rootMoves[0].pv[0] != Move::none())
+    // Not with a strength limit, as on master. Skill rounds fractional levels randomly,
+    // so it could disagree with the Skill of the search.
+    bool limitStrength = options["Skill Level"].as_double() < 20 || options["UCI_LimitStrength"];
+
+    if (!limits.depth && !limitStrength && rootMoves[0].pv[0] != Move::none())
         bestThread = threads.get_best_thread()->worker.get();
 
     main_manager()->bestPreviousScore        = bestThread->rootMoves[0].score;
@@ -431,7 +433,8 @@ bool Search::Worker::iterative_deepening() {
     }
 
     usize multiPV = usize(options["MultiPV"]);
-    Skill skill(options["Skill Level"], options["UCI_LimitStrength"] ? int(options["UCI_Elo"]) : 0);
+    Skill skill(options["Skill Level"].as_double(),
+                options["UCI_LimitStrength"] ? int(options["UCI_Elo"]) : 0);
 
     // When playing with strength handicap enable MultiPV search that we will
     // use behind-the-scenes to retrieve a set of possible moves.
