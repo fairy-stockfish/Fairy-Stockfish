@@ -1,8 +1,7 @@
-// Test driver for the trainer library (make trainer-lib), see
-// tests/trainer_lib.sh
+// Test driver for the trainer library (make trainer-lib), see tests/trainer_lib.sh
 //   driver incr <variants.ini> <games> <plies> <variant>...
-//   driver stream <variants.ini> <variant> <feature set> <files> <threads>
-//   <batch size>
+//   driver sym <variants.ini> <games> <plies> <variant>...
+//   driver stream <variants.ini> <variant> <feature set> <files> <threads> <batch size>
 
 #include <cstdio>
 #include <cstdlib>
@@ -17,17 +16,21 @@ int main(int argc, char** argv) {
     const std::string mode = argv[1];
     const char*       ini  = argv[2];
 
-    if (mode == "incr")
+    if (mode == "incr" || mode == "sym")
     {
         const int                games = std::atoi(argv[3]), plies = std::atoi(argv[4]);
         std::vector<std::string> sets = {"GVN", "GVN^"};
-        for (const char* symmetry : {"mirrored", "tagged", "split"})
-            for (int kb : {0, 1})
-                for (int flip : {0, 1, 2, 3})
-                    for (const char* bucket : {"material", "fill"})
-                        sets.push_back(std::string(kb ? "GVN^" : "GVN") + ":symmetry=" + symmetry
-                                       + ",king_buckets=" + std::to_string(kb)
-                                       + ",flip=" + std::to_string(flip) + ",bucket=" + bucket);
+        if (mode == "incr")
+            for (const char* symmetry : {"mirrored", "tagged", "split"})
+                for (int kb : {0, 1})
+                    for (int flip : {0, 1, 2, 3})
+                        for (const char* bucket : {"material", "fill"})
+                            sets.push_back(std::string(kb ? "GVN^" : "GVN") + ":symmetry="
+                                           + symmetry + ",king_buckets=" + std::to_string(kb)
+                                           + ",flip=" + std::to_string(flip) + ",bucket=" + bucket);
+        else
+            for (int flip : {0, 1, 2, 3})
+                sets.push_back("GVN:symmetry=mirrored,flip=" + std::to_string(flip));
 
         int errors = 0;
         for (int i = 5; i < argc; ++i)
@@ -40,8 +43,9 @@ int main(int argc, char** argv) {
             }
             for (const std::string& fs : sets)
             {
-                // -1: options do not fit the variant, -2: not applicable
-                int e = fsf_check_incremental(fs.c_str(), games, plies, i);
+                // -1: options do not fit the variant, -2: not applicable, -3: not mirrored
+                int e = mode == "incr" ? fsf_check_incremental(fs.c_str(), games, plies, i)
+                                       : fsf_check_symmetry(fs.c_str(), games, plies, i);
                 if (e > 0)
                 {
                     std::printf("%s %s: %d errors\n", argv[i], fs.c_str(), e);

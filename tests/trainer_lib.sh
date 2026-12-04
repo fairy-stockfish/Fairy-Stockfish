@@ -29,4 +29,7 @@ done
 # Incremental updates, refreshes and FENs of the training data must agree
 "$TMP/driver" incr variants.ini 2 100 $VARIANTS
 
+# Mirrored feature sets must have the same features for both colors
+"$TMP/driver" sym variants.ini 2 100 $VARIANTS 2> /dev/null
+
 echo "trainer library testing OK"
