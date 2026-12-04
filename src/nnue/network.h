@@ -79,6 +79,9 @@ class NetworkBase {
     // or just divided by an output scale like in USI shogi engines
     virtual bool stockfish_scaling() const = 0;
     virtual int  output_scale() const      = 0;
+
+    // Returns whether the features encode the remaining checks of check counting variants
+    virtual bool encodes_checks() const = 0;
 };
 
 // A network of a given architecture
@@ -103,6 +106,7 @@ class NetworkImpl final: public NetworkBase {
 
     bool stockfish_scaling() const override { return Arch::StockfishScaling; }
     int  output_scale() const override { return Arch::OutputScale; }
+    bool encodes_checks() const override;
 
     // Hash value of evaluation function structure
     static constexpr std::uint32_t hash =
@@ -169,6 +173,7 @@ class Network {
     // The divisor of the network output, which is fixed per architecture
     int  output_scale() const { return impl->output_scale(); }
     bool stockfish_scaling() const { return impl->stockfish_scaling(); }
+    bool encodes_checks() const { return impl && impl->encodes_checks(); }
 
     bool      applicable(const Position& pos) const { return impl && impl->applicable(pos); }
     PieceType king() const { return impl ? impl->king() : NO_PIECE_TYPE; }
