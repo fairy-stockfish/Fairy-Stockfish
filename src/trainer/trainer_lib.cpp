@@ -421,10 +421,11 @@ class BatchStream {
                     return !records.empty();
                 continue;
             }
-            wraps = 0;
             if ((r.flags & Training::FLAG_SKIP) || std::abs(r.score) >= VALUE_NONE
                 || (skipProbability > 0 && skip(rng)))
                 continue;
+            // Wrap around again only while records are found, else all are skipped
+            wraps = 0;
             records.push_back(r);
         }
         return true;
@@ -435,6 +436,7 @@ class BatchStream {
         std::vector<Training::Record> records;
         Position                      pos;
         StateInfo                     st;
+        int                           emptyBatches = 0;
 
         while (true)
         {
@@ -469,8 +471,15 @@ class BatchStream {
             if (batch->size == 0)
             {
                 delete batch;
+                // A cyclic stream would read forever if all positions are discarded
+                if (cyclic && ++emptyBatches >= 1000)
+                {
+                    std::cerr << "No usable positions in the training data" << std::endl;
+                    break;
+                }
                 continue;
             }
+            emptyBatches = 0;
 
             std::unique_lock<std::mutex> lock(mutex);
             batches.push_back(batch);

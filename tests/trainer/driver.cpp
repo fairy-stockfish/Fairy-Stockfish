@@ -1,7 +1,8 @@
 // Test driver for the trainer library (make trainer-lib), see tests/trainer_lib.sh
 //   driver incr <variants.ini> <games> <plies> <variant>...
 //   driver sym <variants.ini> <games> <plies> <variant>...
-//   driver stream <variants.ini> <variant> <feature set> <files> <threads> <batch size>
+//   driver stream <variants.ini> <variant> <feature set> <files> <threads> <batch size> [cyclic]
+//     (a cyclic stream is read for at most 100 batches)
 
 #include <cstdio>
 #include <cstdlib>
@@ -61,12 +62,14 @@ int main(int argc, char** argv) {
     {
         if (!fsf_init(argv[3], ini))
             return 2;
-        void* stream = create_sparse_batch_stream(argv[4], std::atoi(argv[6]), argv[5],
-                                                  std::atoi(argv[7]), false, false, 0);
+        const bool cyclic = argc >= 9 && std::string(argv[8]) == "cyclic";
+        void*      stream = create_sparse_batch_stream(argv[4], std::atoi(argv[6]), argv[5],
+                                                       std::atoi(argv[7]), cyclic, false, 0);
         if (!stream)
             return 2;
-        long positions = 0;
-        while (SparseBatch* batch = fetch_next_sparse_batch(stream))
+        long positions = 0, batches = 0;
+        while (SparseBatch* batch =
+                 (!cyclic || batches++ < 100) ? fetch_next_sparse_batch(stream) : nullptr)
         {
             for (int k = 0; k < batch->size * batch->max_active_features; ++k)
                 if (batch->white[k] >= batch->num_inputs || batch->black[k] >= batch->num_inputs)
