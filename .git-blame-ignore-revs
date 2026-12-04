@@ -12,3 +12,7 @@
 # Ignore commits related to integer type renamings
 dd3e1c4a50fd358c8bf8051c9ef73219669ff6c0
 6e4e03fd282d5e1cba514197bf1ef326c990f0d2
+
+# Ignore commits which formatted master and the rest of the merge with clang-format
+4779441312a5ddfbee5e340ce46a6b95d23cd421
+6574e82d7e0eeb17f62a316cac857cd403182589
