@@ -198,6 +198,14 @@ bool NetworkImpl<Arch>::applicable(const Position& pos) const {
 }
 
 template<typename Arch>
+bool NetworkImpl<Arch>::encodes_checks() const {
+    if constexpr (Arch::Generic)
+        return featureTransformer.layout().has(Features::GVN_CHECKS);
+    else
+        return false;
+}
+
+template<typename Arch>
 PieceType NetworkImpl<Arch>::king() const {
     return Arch::FeatureSet::king(featureTransformer.layout());
 }

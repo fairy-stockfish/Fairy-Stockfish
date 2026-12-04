@@ -1665,7 +1665,9 @@ Value Eval::evaluate(const NNUE::Network&     network,
         if (pos.is_chess960())
             v += fix_FRC(pos);
 
-        if (pos.check_counting())
+        // Networks that do not see the remaining checks are trained on scores
+        // without this bonus, see the training data generator
+        if (pos.check_counting() && !network.encodes_checks())
         {
             Color us = pos.side_to_move();
             v += 6 * (915 + npm) / (5 * pos.checks_remaining(us))
