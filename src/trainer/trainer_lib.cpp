@@ -225,10 +225,32 @@ int pocket_size(const std::string& fen, const Variant* v) {
                              [](char c) { return std::isalpha(static_cast<unsigned char>(c)); }));
 }
 
+// Whether a FEN is valid for the variant. The validation rejects some valid castling
+// rights and en passant squares (e.g. with several rooks or en passant squares), which
+// Position::set() checks itself, so the other fields are validated without them.
+bool valid_fen(const std::string& fen) {
+    FEN::FenValidation result = FEN::validate_fen(fen, gVariant, gVariant->chess960);
+    if (result != FEN::FEN_INVALID_CASTLING_INFO && result != FEN::FEN_INVALID_EN_PASSANT_SQ)
+        return result == FEN::FEN_OK;
+
+    std::istringstream       ss(fen);
+    std::vector<std::string> fields;
+    for (std::string token; ss >> token;)
+        fields.push_back(token);
+    if (fields.size() < 4)
+        return false;
+    fields[2] = fields[3] = "-";
+    std::string stripped;
+    for (const std::string& field : fields)
+        stripped += field + " ";
+    stripped.pop_back();
+    return FEN::validate_fen(stripped, gVariant, gVariant->chess960) == FEN::FEN_OK;
+}
+
 // The position of a FEN, if it is valid for the variant and fits the feature set
 bool set_position(const FeatureSet& fs, Position& pos, StateInfo& st, const std::string& fen) {
     if (pocket_size(fen, gVariant) > std::min(gVariant->nnueMaxPieces, SQUARE_NB - 1)
-        || FEN::validate_fen(fen, gVariant, gVariant->chess960) != FEN::FEN_OK)
+        || !valid_fen(fen))
         return false;
     pos.set(gVariant, fen, gVariant->chess960, &st, nullptr);
     return fits(fs, pos);
@@ -823,9 +845,15 @@ FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plie
                 break;
 
             // The training data stores FENs, so the position of the FEN must have the same features
+            // and pass the validation of the training data
             Position  fenPos;
             StateInfo fenSt;
             fenPos.set(gVariant, pos.fen(), gVariant->chess960, &fenSt, nullptr);
+            if (!valid_fen(pos.fen()))
+            {
+                errors++;
+                std::cerr << "Invalid FEN " << pos.fen() << std::endl;
+            }
 
             for (Color c : {WHITE, BLACK})
             {
