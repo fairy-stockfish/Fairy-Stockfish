@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -29,13 +29,13 @@ namespace Stockfish {
 uint8_t PopCnt16[1 << 16];
 uint8_t SquareDistance[SQUARE_NB][SQUARE_NB];
 
-Bitboard  SquareBB[SQUARE_NB];
 Bitboard  LineBB[SQUARE_NB][SQUARE_NB];
 Bitboard  BetweenBB[SQUARE_NB][SQUARE_NB];
 Bitboard  PseudoAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
+Bitboard  SquareBB[SQUARE_NB];
 Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
 RiderType AttackRiderTypes[PIECE_TYPE_NB];
 PieceSet  PinUnsafeTypes;
@@ -216,20 +216,16 @@ lame_leaper_attack(const std::map<Direction, int>& directions, Square s, Bitboar
     return b;
 }
 
-}
-
-/// safe_destination() returns the bitboard of target square for the given step
-/// from the given square. If the step is off the board, returns empty bitboard.
-
-inline Bitboard safe_destination(Square s, int step) {
+// Returns the bitboard of target square for the given step
+// from the given square. If the step is off the board, returns empty bitboard.
+Bitboard safe_destination(Square s, int step) {
     Square to = Square(s + step);
     return is_ok(to) && distance(s, to) <= 3 ? square_bb(to) : Bitboard(0);
 }
+}
 
-
-/// Bitboards::pretty() returns an ASCII representation of a bitboard suitable
-/// to be printed to standard output. Useful for debugging.
-
+// Returns an ASCII representation of a bitboard suitable
+// to be printed to standard output. Useful for debugging.
 std::string Bitboards::pretty(Bitboard b) {
 
     std::string s = "+---+---+---+---+---+---+---+---+---+---+---+---+\n";
@@ -334,7 +330,8 @@ void Bitboards::init_pieces() {
                         }
                         Bitboard sliding =
                           sliding_attack<RIDER>(pi->slider[initial][modality], s, 0, c);
-                        // Leaps overlapping slides beyond adjacent squares hide pins from slider_blockers()
+                        // Leaps overlapping slides beyond adjacent squares
+                        // hide pins from slider_blockers()
                         if (modality == MODALITY_CAPTURE)
                             for (Bitboard overlap = sliding & leaper; overlap;)
                                 if (distance(s, pop_lsb(overlap)) > 1)

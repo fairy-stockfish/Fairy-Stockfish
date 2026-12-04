@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -19,11 +19,34 @@
 #ifndef TBPROBE_H
 #define TBPROBE_H
 
-#include <ostream>
+#include <functional>
+#include <string>
+#include <vector>
 
-#include "../search.h"
+
+namespace Stockfish {
+class Position;
+namespace UCI {
+struct OptionsMap;
+}
+using UCI::OptionsMap;
+
+using Depth = int;
+
+namespace Search {
+struct RootMove;
+using RootMoves = std::vector<RootMove>;
+}
+}
 
 namespace Stockfish::Tablebases {
+
+struct Config {
+    int   cardinality = 0;
+    bool  rootInTB    = false;
+    bool  useRule50   = false;
+    Depth probeDepth  = 0;
+};
 
 enum WDLScore {
     WDLLoss        = -2,  // Loss
@@ -31,8 +54,6 @@ enum WDLScore {
     WDLDraw        = 0,   // Draw
     WDLCursedWin   = 1,   // Win, but draw under 50-move rule
     WDLWin         = 2,   // Win
-
-    WDLScoreNone = -1000
 };
 
 // Possible states after a probing operation
@@ -45,35 +66,22 @@ enum ProbeState {
 
 extern int MaxCardinality;
 
+
 void     init(const std::string& paths);
 WDLScore probe_wdl(Position& pos, ProbeState* result);
 int      probe_dtz(Position& pos, ProbeState* result);
-bool     root_probe(Position& pos, Search::RootMoves& rootMoves);
-bool     root_probe_wdl(Position& pos, Search::RootMoves& rootMoves);
-void     rank_root_moves(Position& pos, Search::RootMoves& rootMoves);
-
-inline std::ostream& operator<<(std::ostream& os, const WDLScore v) {
-
-    os << (v == WDLLoss          ? "Loss"
-           : v == WDLBlessedLoss ? "Blessed loss"
-           : v == WDLDraw        ? "Draw"
-           : v == WDLCursedWin   ? "Cursed win"
-           : v == WDLWin         ? "Win"
-                                 : "None");
-
-    return os;
-}
-
-inline std::ostream& operator<<(std::ostream& os, const ProbeState v) {
-
-    os << (v == FAIL                ? "Failed"
-           : v == OK                ? "Success"
-           : v == CHANGE_STM        ? "Probed opponent side"
-           : v == ZEROING_BEST_MOVE ? "Best move zeroes DTZ"
-                                    : "None");
-
-    return os;
-}
+bool     root_probe(Position&                    pos,
+                    Search::RootMoves&           rootMoves,
+                    bool                         rule50,
+                    bool                         rankDTZ,
+                    const std::function<bool()>& time_abort);
+bool     root_probe_wdl(Position& pos, Search::RootMoves& rootMoves, bool rule50);
+Config   rank_root_moves(
+    const OptionsMap&            options,
+    Position&                    pos,
+    Search::RootMoves&           rootMoves,
+    bool                         rankDTZ    = false,
+    const std::function<bool()>& time_abort = []() { return false; });
 
 }  // namespace Stockfish::Tablebases
 
