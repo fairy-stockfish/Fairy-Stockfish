@@ -26,4 +26,7 @@ for f in "$TMP"/*.fsf; do
   "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 2 8 > /dev/null 2>&1
 done
 
+# Incremental updates, refreshes and FENs of the training data must agree
+"$TMP/driver" incr variants.ini 2 100 $VARIANTS
+
 echo "trainer library testing OK"

@@ -563,17 +563,19 @@ void GenericVariant::append_changed_indices(const Layout&     layout,
                                             IndexList&        added,
                                             const Position&) {
     const int oksq = orient(layout, perspective, ksq);
+    // Pieces in hand only have features if the variant uses pockets (see append_active_indices)
+    const bool pockets = layout.variant->nnueUsePockets;
     for (int i = 0; i < dp.dirty_num; ++i)
     {
         Piece pc = dp.piece[i];
         if (dp.from[i] != SQ_NONE)
             removed.push_back(piece_index(layout, perspective, dp.from[i], pc, oksq));
-        else if (dp.handPiece[i] != NO_PIECE)
+        else if (dp.handPiece[i] != NO_PIECE && pockets)
             removed.push_back(
               hand_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i], oksq));
         if (dp.to[i] != SQ_NONE)
             added.push_back(piece_index(layout, perspective, dp.to[i], pc, oksq));
-        else if (dp.handPiece[i] != NO_PIECE)
+        else if (dp.handPiece[i] != NO_PIECE && pockets)
             added.push_back(
               hand_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i], oksq));
     }
