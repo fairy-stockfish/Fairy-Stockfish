@@ -1655,9 +1655,12 @@ Value Eval::evaluate(const NNUE::Network&     network,
             optimism   = 0;
         }
 
-        // Blend optimism and eval with nnue complexity and material imbalance
-        optimism += optimism * (nnueComplexity + std::abs(simpleEval - nnue)) / 512;
-        nnue -= nnue * (nnueComplexity + std::abs(simpleEval - nnue)) / 32768;
+        // Blend optimism and eval with nnue complexity and material imbalance.
+        // The PSQT part of the networks is not bounded, so limit the damping to keep
+        // the evaluation monotonic (and its sign) for a huge material advantage.
+        int damping = std::min(nnueComplexity + std::abs(simpleEval - nnue), 16384);
+        optimism += optimism * damping / 512;
+        nnue -= nnue * damping / 32768;
 
         int npm = pos.non_pawn_material() / 64;
         v       = (nnue * (915 + npm + 9 * pos.count<PAWN>()) + optimism * (154 + npm)) / 1024;
