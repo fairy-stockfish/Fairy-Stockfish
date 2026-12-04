@@ -12,7 +12,7 @@ error() {
 trap 'error ${LINENO}' ERR
 
 LIB=$(realpath "${1:-libfsf_trainer.so}")
-shift
+[ $# -gt 0 ] && shift
 VARIANTS=${@:-chess crazyhouse loop chessgi seirawan shouse placement cfour 3check makruk atomic duck xiangqi shogi capablanca grand ataxx flipello modern racingkings}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
