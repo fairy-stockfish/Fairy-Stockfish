@@ -48,9 +48,7 @@
 #include "tt.h"
 #include "types.h"
 #include "uci.h"
-#include "uci.h"
 #include "xboard.h"
-#include "syzygy/tbprobe.h"
 #include "nnue/network.h"
 
 namespace Stockfish {
