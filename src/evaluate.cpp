@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>  // For std::memset
 #include <fstream>
@@ -35,155 +36,17 @@
 #include "thread.h"
 #include "timeman.h"
 #include "uci.h"
-#include "incbin/incbin.h"
-
-
-// Macro to embed the default efficiently updatable neural network (NNUE) file
-// data in the engine binary (using incbin.h, by Dale Weiler).
-// This macro invocation will declare the following three variables
-//     const unsigned char        gEmbeddedNNUEData[];  // a pointer to the embedded data
-//     const unsigned char *const gEmbeddedNNUEEnd;     // a marker to the end
-//     const unsigned int         gEmbeddedNNUESize;    // the size of the embedded file
-// Note that this does not work in Microsoft Visual Studio.
-#if !defined(_MSC_VER) && !defined(NNUE_EMBEDDING_OFF)
-INCBIN(EmbeddedNNUE, EvalFileDefaultName);
-#else
-const unsigned char gEmbeddedNNUEData[1] = {0x0};
-[[maybe_unused]]
-const unsigned char* const gEmbeddedNNUEEnd  = &gEmbeddedNNUEData[1];
-const unsigned int         gEmbeddedNNUESize = 1;
-#endif
-
-
-using namespace std;
+#include "nnue/network.h"
+#include "nnue/nnue_accumulator.h"
+#include "nnue/nnue_misc.h"
 
 namespace Stockfish {
 
-const Variant* currentNnueVariant;
-
 namespace Eval {
 
-bool   useNNUE;
-bool   isChessVariant   = true;
-string eval_file_loaded = "None";
+bool useNNUE;
+bool isChessVariant = true;
 
-/// NNUE::init() tries to load a NNUE network at startup time, or when the engine
-/// receives a UCI command "setoption name EvalFile value nn-[a-z0-9]{12}.nnue"
-/// The name of the NNUE network is always retrieved from the EvalFile option.
-/// We search the given network in three locations: internally (the default
-/// network may be embedded in the binary), in the active working directory and
-/// in the engine directory. Distro packagers may define the DEFAULT_NNUE_DIRECTORY
-/// variable to have the engine search in a special directory in their distro.
-
-void NNUE::init() {
-
-    useNNUE = Options["Use NNUE"];
-    if (!useNNUE)
-        return;
-
-    string eval_file = string(Options["EvalFile"]);
-
-    // Restrict NNUE usage to corresponding variant
-    // Support multiple variant networks separated by semicolon(Windows)/colon(Unix)
-    stringstream ss(eval_file);
-    string       variant = string(Options["UCI_Variant"]);
-    useNNUE              = false;
-    while (getline(ss, eval_file, UCI::SepChar))
-    {
-        string basename  = eval_file.substr(eval_file.find_last_of("\\/") + 1);
-        string nnueAlias = variants.find(variant)->second->nnueAlias;
-        if (basename.rfind(variant, 0) != string::npos
-            || (!nnueAlias.empty() && basename.rfind(nnueAlias, 0) != string::npos))
-        {
-            useNNUE = true;
-            break;
-        }
-    }
-    if (!useNNUE)
-        return;
-
-    currentNnueVariant = variants.find(variant)->second;
-
-#if defined(DEFAULT_NNUE_DIRECTORY)
-    #define stringify2(x) #x
-    #define stringify(x) stringify2(x)
-    vector<string> dirs = {"<internal>", "", CommandLine::binaryDirectory,
-                           stringify(DEFAULT_NNUE_DIRECTORY)};
-#else
-    vector<string> dirs = {"<internal>", "", CommandLine::binaryDirectory};
-#endif
-
-    for (string directory : dirs)
-        if (eval_file_loaded != eval_file)
-        {
-            if (directory != "<internal>")
-            {
-                ifstream stream(directory + eval_file, ios::binary);
-                if (load_eval(eval_file, stream))
-                    eval_file_loaded = eval_file;
-            }
-
-            if (directory == "<internal>" && eval_file == EvalFileDefaultName)
-            {
-                // C++ way to prepare a buffer for a memory stream
-                class MemoryBuffer: public basic_streambuf<char> {
-                   public:
-                    MemoryBuffer(char* p, size_t n) {
-                        setg(p, p, p + n);
-                        setp(p, p + n);
-                    }
-                };
-
-                MemoryBuffer buffer(
-                  const_cast<char*>(reinterpret_cast<const char*>(gEmbeddedNNUEData)),
-                  size_t(gEmbeddedNNUESize));
-
-                istream stream(&buffer);
-                if (load_eval(eval_file, stream))
-                    eval_file_loaded = eval_file;
-            }
-        }
-}
-
-/// NNUE::verify() verifies that the last net used was loaded successfully
-void NNUE::verify() {
-
-    string eval_file = string(Options["EvalFile"]);
-
-    if (useNNUE && eval_file.find(eval_file_loaded) == string::npos)
-    {
-        UCI::OptionsMap defaults;
-        UCI::init(defaults);
-
-        string msg1 =
-          "If the UCI option \"Use NNUE\" is set to true, network evaluation parameters compatible with the engine must be available.";
-        string msg2 = "The option is set to true, but the network file " + eval_file
-                    + " was not loaded successfully.";
-        string msg3 =
-          "The UCI option EvalFile might need to specify the full path, including the directory name, to the network file.";
-        string msg4 =
-          "The default net can be downloaded from: https://tests.stockfishchess.org/api/nn/"
-          + string(defaults["EvalFile"]);
-        string msg5 = "The engine will be terminated now.";
-
-        sync_cout << "info string ERROR: " << msg1 << sync_endl;
-        sync_cout << "info string ERROR: " << msg2 << sync_endl;
-        sync_cout << "info string ERROR: " << msg3 << sync_endl;
-        sync_cout << "info string ERROR: " << msg4 << sync_endl;
-        sync_cout << "info string ERROR: " << msg5 << sync_endl;
-
-        exit(EXIT_FAILURE);
-    }
-
-    if (CurrentProtocol != XBOARD)
-    {
-        if (useNNUE)
-            sync_cout << "info string NNUE evaluation using " << eval_file_loaded << " enabled"
-                      << sync_endl;
-        else
-            sync_cout << "info string classical evaluation enabled" << sync_endl;
-    }
-}
 }
 
 namespace Trace {
@@ -208,24 +71,26 @@ enum Term {  // The first PIECE_TYPE_NB entries are reserved for PieceType
 
 Score scores[TERM_NB][COLOR_NB];
 
-double to_cp(Value v) { return double(v) / PawnValueEg; }
+static double to_cp(Value v) { return double(v) / PawnValueEg; }
 
-void add(int idx, Color c, Score s) { scores[idx][c] = s; }
+static void add(int idx, Color c, Score s) { scores[idx][c] = s; }
 
-void add(int idx, Score w, Score b = SCORE_ZERO) {
+static void add(int idx, Score w, Score b = SCORE_ZERO) {
     scores[idx][WHITE] = w;
     scores[idx][BLACK] = b;
 }
 
-std::ostream& operator<<(std::ostream& os, Score s) {
+static std::ostream& operator<<(std::ostream& os, Score s) {
     os << std::setw(5) << to_cp(mg_value(s)) << " " << std::setw(5) << to_cp(eg_value(s));
     return os;
 }
 
-std::ostream& operator<<(std::ostream& os, Term t) {
+static std::ostream& operator<<(std::ostream& os, Term t) {
 
     if (t == MATERIAL || t == IMBALANCE || t == WINNABLE || t == TOTAL)
-        os << " ----  ----" << " | " << " ----  ----";
+        os << " ----  ----"
+           << " | "
+           << " ----  ----";
     else
         os << scores[t][WHITE] << " | " << scores[t][BLACK];
 
@@ -239,17 +104,17 @@ using namespace Trace;
 namespace {
 
 // Threshold for lazy and space evaluation
-constexpr Value LazyThreshold1 = Value(1565);
-constexpr Value LazyThreshold2 = Value(1102);
+constexpr Value LazyThreshold1 = Value(3622);
+constexpr Value LazyThreshold2 = Value(1962);
 constexpr Value SpaceThreshold = Value(11551);
 
 // KingAttackWeights[PieceType] contains king attack weights by piece type
-constexpr int KingAttackWeights[PIECE_TYPE_NB] = {0, 0, 81, 52, 44, 10, 40};
+constexpr int KingAttackWeights[PIECE_TYPE_NB] = {0, 0, 76, 46, 45, 14, 40};
 
 // SafeCheck[PieceType][single/multiple] contains safe check bonus by piece type,
 // higher if multiple safe checks are possible for that piece type.
-constexpr int SafeCheck[][2] = {{},           {600, 600},  {803, 1292}, {639, 974},
-                                {1087, 1878}, {759, 1132}, {600, 900}};
+constexpr int SafeCheck[][2] = {{},           {600, 600},  {805, 1292}, {650, 984},
+                                {1071, 1886}, {730, 1128}, {600, 900}};
 
 #define S(mg, eg) make_score(mg, eg)
 
@@ -273,54 +138,54 @@ constexpr Score DropMobility = S(10, 10);
 
 // BishopPawns[distance from edge] contains a file-dependent penalty for pawns on
 // squares of the same color as our bishop.
-constexpr Score BishopPawns[int(FILE_NB) / 2] = {S(3, 8), S(3, 9), S(2, 8), S(3, 8)};
+constexpr Score BishopPawns[int(FILE_NB) / 2] = {S(3, 8), S(3, 9), S(2, 7), S(3, 7)};
 
 // KingProtector[knight/bishop] contains penalty for each distance unit to own king
-constexpr Score KingProtector[] = {S(8, 9), S(6, 9)};
+constexpr Score KingProtector[] = {S(9, 9), S(7, 9)};
 
 // Outpost[knight/bishop] contains bonuses for each knight or bishop occupying a
 // pawn protected square on rank 4 to 6 which is also safe from a pawn attack.
-constexpr Score Outpost[] = {S(57, 38), S(31, 24)};
+constexpr Score Outpost[] = {S(54, 34), S(31, 25)};
 
 // PassedRank[Rank] contains a bonus according to the rank of a passed pawn
-constexpr Score PassedRank[RANK_NB] = {S(0, 0),   S(7, 27),    S(16, 32),  S(17, 40),
-                                       S(64, 71), S(170, 174), S(278, 262)};
+constexpr Score PassedRank[RANK_NB] = {S(0, 0),   S(2, 38),    S(15, 36),  S(22, 50),
+                                       S(64, 81), S(166, 184), S(284, 269)};
 
 constexpr Score RookOnClosedFile = S(10, 5);
-constexpr Score RookOnOpenFile[] = {S(19, 6), S(47, 26)};
+constexpr Score RookOnOpenFile[] = {S(18, 8), S(49, 26)};
 
 // ThreatByMinor/ByRook[attacked PieceType] contains bonuses according to
 // which piece type attacks which one. Attacks on lesser pieces which are
 // pawn-defended are not considered.
-constexpr Score ThreatByMinor[PIECE_TYPE_NB] = {S(0, 0),   S(5, 32),   S(55, 41),
-                                                S(77, 56), S(89, 119), S(79, 162)};
+constexpr Score ThreatByMinor[PIECE_TYPE_NB] = {S(0, 0),   S(6, 37),    S(64, 50),
+                                                S(82, 57), S(103, 130), S(81, 163)};
 
-constexpr Score ThreatByRook[PIECE_TYPE_NB] = {S(0, 0),   S(3, 44), S(37, 68),
-                                               S(42, 60), S(0, 39), S(58, 43)};
+constexpr Score ThreatByRook[PIECE_TYPE_NB] = {S(0, 0),   S(3, 44), S(36, 71),
+                                               S(44, 59), S(0, 39), S(60, 39)};
 
 constexpr Value CorneredBishop = Value(50);
 
 // Assorted bonuses and penalties
-constexpr Score UncontestedOutpost  = S(1, 10);
+constexpr Score UncontestedOutpost  = S(0, 10);
 constexpr Score BishopOnKingRing    = S(24, 0);
 constexpr Score BishopXRayPawns     = S(4, 5);
 constexpr Score FlankAttacks        = S(8, 0);
-constexpr Score Hanging             = S(69, 36);
+constexpr Score Hanging             = S(72, 40);
 constexpr Score KnightOnQueen       = S(16, 11);
 constexpr Score LongDiagonalBishop  = S(45, 0);
 constexpr Score MinorBehindPawn     = S(18, 3);
-constexpr Score PassedFile          = S(11, 8);
-constexpr Score PawnlessFlank       = S(17, 95);
-constexpr Score ReachableOutpost    = S(31, 22);
-constexpr Score RestrictedPiece     = S(7, 7);
+constexpr Score PassedFile          = S(13, 8);
+constexpr Score PawnlessFlank       = S(19, 97);
+constexpr Score ReachableOutpost    = S(33, 19);
+constexpr Score RestrictedPiece     = S(6, 7);
 constexpr Score RookOnKingRing      = S(16, 0);
-constexpr Score SliderOnQueen       = S(60, 18);
-constexpr Score ThreatByKing        = S(24, 89);
+constexpr Score SliderOnQueen       = S(62, 21);
+constexpr Score ThreatByKing        = S(24, 87);
 constexpr Score ThreatByPawnPush    = S(48, 39);
-constexpr Score ThreatBySafePawn    = S(173, 94);
+constexpr Score ThreatBySafePawn    = S(167, 99);
 constexpr Score TrappedRook         = S(55, 13);
 constexpr Score WeakQueenProtection = S(14, 0);
-constexpr Score WeakQueen           = S(56, 15);
+constexpr Score WeakQueen           = S(57, 19);
 
 
 // Variant and fairy piece bonuses
@@ -473,9 +338,9 @@ template<Tracing T>
 template<Color Us>
 Score Evaluation<T>::pieces(PieceType Pt) {
 
-    constexpr Color     Them = ~Us;
-    constexpr Direction Down = -pawn_push(Us);
-    constexpr Bitboard  OutpostRanks =
+    constexpr Color                      Them = ~Us;
+    [[maybe_unused]] constexpr Direction Down = -pawn_push(Us);
+    [[maybe_unused]] constexpr Bitboard  OutpostRanks =
       (Us == WHITE ? Rank4BB | Rank5BB | Rank6BB : Rank5BB | Rank4BB | Rank3BB);
     Bitboard b1 = pos.pieces(Us, Pt);
     Bitboard b, bb;
@@ -1623,7 +1488,7 @@ Value Evaluation<T>::value() {
     Score score = pos.psq_score();
     if (T)
         Trace::add(MATERIAL, score);
-    score += me->imbalance() + pos.this_thread()->trend;
+    score += me->imbalance();
 
     // Probe the pawn hash table
     pe = Pawns::probe(pos);
@@ -1631,8 +1496,9 @@ Value Evaluation<T>::value() {
 
     // Early exit if score is high
     auto lazy_skip = [&](Value lazyThreshold) {
-        return abs(mg_value(score) + eg_value(score)) / 2
-             > lazyThreshold + pos.non_pawn_material() / 64;
+        return abs(mg_value(score) + eg_value(score))
+             > lazyThreshold + std::abs(pos.this_thread()->lastBestValue) * 5 / 4
+                 + pos.non_pawn_material() / 32;
     };
 
     if (lazy_skip(LazyThreshold1) && Eval::isChessVariant)
@@ -1707,18 +1573,18 @@ Value fix_FRC(const Position& pos) {
     int correction = 0;
 
     if (pos.piece_on(SQ_A1) == W_BISHOP && pos.piece_on(SQ_B2) == W_PAWN)
-        correction += !pos.empty(SQ_B3) ? -CorneredBishop * 4 : -CorneredBishop * 3;
+        correction -= CorneredBishop;
 
     if (pos.piece_on(SQ_H1) == W_BISHOP && pos.piece_on(SQ_G2) == W_PAWN)
-        correction += !pos.empty(SQ_G3) ? -CorneredBishop * 4 : -CorneredBishop * 3;
+        correction -= CorneredBishop;
 
     if (pos.piece_on(SQ_A8) == B_BISHOP && pos.piece_on(SQ_B7) == B_PAWN)
-        correction += !pos.empty(SQ_B6) ? CorneredBishop * 4 : CorneredBishop * 3;
+        correction += CorneredBishop;
 
     if (pos.piece_on(SQ_H8) == B_BISHOP && pos.piece_on(SQ_G7) == B_PAWN)
-        correction += !pos.empty(SQ_G6) ? CorneredBishop * 4 : CorneredBishop * 3;
+        correction += CorneredBishop;
 
-    return pos.side_to_move() == WHITE ? Value(correction) : -Value(correction);
+    return pos.side_to_move() == WHITE ? Value(3 * correction) : -Value(3 * correction);
 }
 
 }  // namespace Eval
@@ -1727,42 +1593,84 @@ Value fix_FRC(const Position& pos) {
 /// evaluate() is the evaluator for the outer world. It returns a static
 /// evaluation of the position from the point of view of the side to move.
 
-Value Eval::evaluate(const Position& pos) {
+Value Eval::simple_eval(const Position& pos, Color c) {
+    return PawnValueEg * (pos.count<PAWN>(c) - pos.count<PAWN>(~c))
+         + (pos.non_pawn_material(c) - pos.non_pawn_material(~c));
+}
+
+
+// Evaluate is the evaluator for the outer world. It returns a static evaluation
+// of the position from the point of view of the side to move.
+// Returns whether the position can be evaluated with the loaded network.
+// The network only matches positions of the variant it was loaded for, which
+// may differ if the variant was changed without setting up a new position.
+static bool use_nnue(const Position& pos, const Eval::NNUE::Network& network) {
+    return Eval::useNNUE && pos.variant() == network.variant() && pos.nnue_applicable()
+        && network.applicable(pos);
+}
+
+Value Eval::evaluate(const NNUE::Network&     network,
+                     const Position&          pos,
+                     NNUE::AccumulatorStack&  accumulators,
+                     NNUE::AccumulatorCaches& caches,
+                     int                      optimism) {
+
+    assert(!pos.checkers());
 
     Value v;
 
-    if (!Eval::useNNUE || !pos.nnue_applicable())
+    // Check counting variants switch to the classical eval in case of a PSQ imbalance
+    if (!use_nnue(pos, network)
+        || (pos.check_counting()
+            && std::abs(eg_value(pos.psq_score())) * 5
+                 > (750 + pos.non_pawn_material() / 64) * (5 + pos.rule50_count())))
         v = Evaluation<NO_TRACE>(pos).value();
+    else if (!network.stockfish_scaling())
+    {
+        // The networks of USI shogi engines only divide the output by a scale factor
+        auto [psqt, positional] = network.evaluate(pos, accumulators, caches);
+
+        v = static_cast<Value>((psqt + positional) / network.output_scale());
+    }
     else
     {
-        // Scale and shift NNUE for compatibility with search and classical evaluation
-        auto adjusted_NNUE = [&]() {
-            int scale = 903 + 32 * pos.count<PAWN>() + 32 * pos.non_pawn_material() / 1024;
+        int simpleEval = simple_eval(pos, pos.side_to_move());
 
-            Value nnue = NNUE::evaluate(pos, true) * scale / 1024;
+        auto [psqt, positional] = network.evaluate(pos, accumulators, caches);
 
-            if (pos.is_chess960())
-                nnue += fix_FRC(pos);
+        // Give more value to the positional evaluation
+        int   delta          = 24 - pos.non_pawn_material() / 9560;
+        int   nnueComplexity = std::abs(psqt - positional) / NNUE::OutputScale;
+        Value nnue = static_cast<Value>(((1024 - delta) * psqt + (1024 + delta) * positional)
+                                        / (1024 * NNUE::OutputScale));
 
-            if (pos.check_counting())
-            {
-                Color us = pos.side_to_move();
-                nnue += 6 * scale / (5 * pos.checks_remaining(us))
-                      - 6 * scale / (5 * pos.checks_remaining(~us));
-            }
+        // The material imbalance of simple_eval() and the optimism are tuned for chess and
+        // its network. In variants, the piece values do not match the scale of the variant
+        // networks and pieces in hand are not counted, so the imbalance mostly inflates the
+        // optimism, and the optimism can outweigh the evaluation of the network. Use them
+        // only in chess.
+        if (!Eval::isChessVariant)
+        {
+            simpleEval = nnue;
+            optimism   = 0;
+        }
 
-            return nnue;
-        };
+        // Blend optimism and eval with nnue complexity and material imbalance
+        optimism += optimism * (nnueComplexity + std::abs(simpleEval - nnue)) / 512;
+        nnue -= nnue * (nnueComplexity + std::abs(simpleEval - nnue)) / 32768;
 
-        // If there is PSQ imbalance we use the classical eval, but we switch to
-        // NNUE eval faster when shuffling or if the material on the board is high.
-        int   r50       = pos.rule50_count();
-        Value psq       = Value(abs(eg_value(pos.psq_score())));
-        bool  pure      = !pos.check_counting();
-        bool  classical = psq * 5 > (750 + pos.non_pawn_material() / 64) * (5 + r50) && !pure;
+        int npm = pos.non_pawn_material() / 64;
+        v       = (nnue * (915 + npm + 9 * pos.count<PAWN>()) + optimism * (154 + npm)) / 1024;
 
-        v = classical ? Evaluation<NO_TRACE>(pos).value()  // classical
-                      : adjusted_NNUE();                   // NNUE
+        if (pos.is_chess960())
+            v += fix_FRC(pos);
+
+        if (pos.check_counting())
+        {
+            Color us = pos.side_to_move();
+            v += 6 * (915 + npm) / (5 * pos.checks_remaining(us))
+               - 6 * (915 + npm) / (5 * pos.checks_remaining(~us));
+        }
     }
 
     // Damp down the evaluation linearly when shuffling
@@ -1784,12 +1692,11 @@ Value Eval::evaluate(const Position& pos) {
     return v;
 }
 
-/// trace() is like evaluate(), but instead of returning a value, it returns
-/// a string (suitable for outputting to stdout) that contains the detailed
-/// descriptions and values of each evaluation term. Useful for debugging.
-/// Trace scores are from white's point of view
-
-std::string Eval::trace(Position& pos) {
+// Like evaluate(), but instead of returning a value, it returns
+// a string (suitable for outputting to stdout) that contains the detailed
+// descriptions and values of each evaluation term. Useful for debugging.
+// Trace scores are from white's point of view
+std::string Eval::trace(Position& pos, const NNUE::Network& network) {
 
     if (pos.checkers())
         return "Final evaluation: none (in check)";
@@ -1804,7 +1711,10 @@ std::string Eval::trace(Position& pos) {
 
     std::memset(scores, 0, sizeof(scores));
 
-    pos.this_thread()->trend = SCORE_ZERO;  // Reset any dynamic contempt
+    // Reset any global variable used in eval
+    pos.this_thread()->lastBestValue   = VALUE_ZERO;
+    pos.this_thread()->optimism[WHITE] = VALUE_ZERO;
+    pos.this_thread()->optimism[BLACK] = VALUE_ZERO;
 
     v = Evaluation<TRACE>(pos).value();
 
@@ -1825,25 +1735,29 @@ std::string Eval::trace(Position& pos) {
        << "|      Total | " << Term(TOTAL)
        << "+------------+-------------+-------------+-------------+\n";
 
-    if (Eval::useNNUE && pos.nnue_applicable())
-        ss << '\n' << NNUE::trace(pos) << '\n';
+    auto accumulators = std::make_unique<NNUE::AccumulatorStack>();
+    auto caches       = std::make_unique<NNUE::AccumulatorCaches>(network);
+
+    if (use_nnue(pos, network))
+        ss << '\n' << NNUE::trace(pos, network, *caches) << '\n';
 
     ss << std::showpoint << std::showpos << std::fixed << std::setprecision(2) << std::setw(15);
 
     v = pos.side_to_move() == WHITE ? v : -v;
     ss << "\nClassical evaluation   " << to_cp(v) << " (white side)\n";
-    if (Eval::useNNUE && pos.nnue_applicable())
+    if (use_nnue(pos, network))
     {
-        v = NNUE::evaluate(pos, false);
-        v = pos.side_to_move() == WHITE ? v : -v;
+        auto [psqt, positional] = network.evaluate(pos, *accumulators, *caches);
+        v                       = static_cast<Value>((psqt + positional) / network.output_scale());
+        v                       = pos.side_to_move() == WHITE ? v : -v;
         ss << "NNUE evaluation        " << to_cp(v) << " (white side)\n";
     }
 
-    v = evaluate(pos);
+    v = evaluate(network, pos, *accumulators, *caches, VALUE_ZERO);
     v = pos.side_to_move() == WHITE ? v : -v;
     ss << "Final evaluation       " << to_cp(v) << " (white side)";
-    if (Eval::useNNUE && pos.nnue_applicable())
-        ss << " [with scaled NNUE, hybrid, ...]";
+    if (use_nnue(pos, network))
+        ss << " [with scaled NNUE, ...]";
     ss << "\n";
 
     return ss.str();
