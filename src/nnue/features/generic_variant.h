@@ -141,6 +141,9 @@ class GenericVariant {
 
     static PieceType king(const Layout& layout) { return layout.king; }
 
+    // Whether the remaining checks are part of the input
+    static bool encodes_checks(const Layout& layout) { return layout.has(GVN_CHECKS); }
+
     // The square of the king of the layout, if any
     static Square king_square(const Position& pos, const Layout& layout, Color c);
 

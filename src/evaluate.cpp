@@ -1665,7 +1665,10 @@ Value Eval::evaluate(const NNUE::Network&     network,
         if (pos.is_chess960())
             v += fix_FRC(pos);
 
-        if (pos.check_counting())
+        // Networks without the remaining checks in their input were trained on scores
+        // without the check bonus (the generator subtracted it), so it is added here.
+        // Networks that see the remaining checks (GVN) learned it from unmodified scores.
+        if (pos.check_counting() && !network.encodes_checks())
         {
             Color us = pos.side_to_move();
             v += 6 * (915 + npm) / (5 * pos.checks_remaining(us))

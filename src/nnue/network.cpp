@@ -202,6 +202,11 @@ PieceType NetworkImpl<Arch>::king() const {
     return Arch::FeatureSet::king(featureTransformer.layout());
 }
 
+template<typename Arch>
+bool NetworkImpl<Arch>::encodes_checks() const {
+    return Arch::FeatureSet::encodes_checks(featureTransformer.layout());
+}
+
 // Read network parameters
 template<typename Arch>
 bool NetworkImpl<Arch>::read_parameters(std::istream&  stream,

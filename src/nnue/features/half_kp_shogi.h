@@ -72,6 +72,9 @@ class HalfKPShogi {
     // The piece type the features are relative to
     static PieceType king(const Layout&) { return KING; }
 
+    // Whether the remaining checks are part of the input
+    static bool encodes_checks(const Layout&) { return false; }
+
     // Returns the layout if the variant is shogi and the number of dimensions matches
     static const Layout* find_layout(const Variant* v, std::size_t dimensions);
 

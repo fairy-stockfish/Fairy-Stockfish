@@ -75,6 +75,9 @@ class NetworkBase {
     // The piece type the features are relative to, if any
     virtual PieceType king() const = 0;
 
+    // Whether the remaining checks of check counting variants are part of the input
+    virtual bool encodes_checks() const = 0;
+
     // Returns whether the output is blended and scaled like the networks of Stockfish,
     // or just divided by an output scale like in USI shogi engines
     virtual bool stockfish_scaling() const = 0;
@@ -100,6 +103,7 @@ class NetworkImpl final: public NetworkBase {
     void      clear(AccumulatorCaches& cache) const override;
     bool      applicable(const Position& pos) const override;
     PieceType king() const override;
+    bool      encodes_checks() const override;
 
     bool stockfish_scaling() const override { return Arch::StockfishScaling; }
     int  output_scale() const override { return Arch::OutputScale; }
@@ -172,6 +176,7 @@ class Network {
 
     bool      applicable(const Position& pos) const { return impl && impl->applicable(pos); }
     PieceType king() const { return impl ? impl->king() : NO_PIECE_TYPE; }
+    bool      encodes_checks() const { return impl && impl->encodes_checks(); }
 
    private:
     void load_user_net(const std::string&, const std::string&, const Variant*);

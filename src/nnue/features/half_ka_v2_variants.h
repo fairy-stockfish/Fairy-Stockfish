@@ -77,6 +77,9 @@ class HalfKAv2Variants {
     // The piece type the features are relative to, if any
     static PieceType king(const Layout& layout) { return layout.king; }
 
+    // Whether the remaining checks are part of the input
+    static bool encodes_checks(const Layout&) { return false; }
+
     // Returns the layout of the variant with the given number of dimensions, if any
     static const Layout* find_layout(const Variant* v, std::size_t dimensions) {
         for (const Layout& layout : v->nnueLayouts)
