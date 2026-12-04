@@ -376,7 +376,8 @@ std::vector<GvnBlock> GvnLayout::supported_blocks(const Variant* v, const GvnOpt
     if (v->seirawanGating)
         blocks.push_back({GVN_GATES, std::uint32_t(2 * S)});
 
-    if (v->capturesToHand)
+    // Pieces are not demoted with drop loop rules, and FENs do not tell promoted pieces
+    if (v->capturesToHand && !v->dropLoop)
         blocks.push_back({GVN_PROMOTED, std::uint32_t(2 * S)});
 
     if (v->countingRule != NO_COUNTING)
