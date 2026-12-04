@@ -348,10 +348,14 @@ class BatchStream {
         cyclic(cycle),
         filtered(filter),
         skipProbability(randomFenSkipping ? double(randomFenSkipping) / (randomFenSkipping + 1)
-                                          : 0.0) {
+                                          : 0.0),
+        maxQueued(2 * std::size_t(std::max(concurrency, 1)) + 2) {
         open_next_file();
-        runningWorkers = std::max(concurrency, 1);
-        for (int i = 0; i < std::max(concurrency, 1); ++i)
+        // Workers may finish and decrement runningWorkers while others are started
+        const int n    = std::max(concurrency, 1);
+        runningWorkers = n;
+        workers.reserve(std::size_t(n));
+        for (int i = 0; i < n; ++i)
             workers.emplace_back([this, i] { work(i); });
     }
 
@@ -436,7 +440,7 @@ class BatchStream {
         {
             {
                 std::unique_lock<std::mutex> lock(mutex);
-                spaceCV.wait(lock, [&] { return stop || batches.size() < 2 * workers.size() + 2; });
+                spaceCV.wait(lock, [&] { return stop || batches.size() < maxQueued; });
                 if (stop)
                     break;
             }
@@ -486,6 +490,7 @@ class BatchStream {
     bool                     cyclic;
     bool                     filtered;
     double                   skipProbability;
+    const std::size_t        maxQueued;  // Not workers.size(), which changes while workers start
 
     std::mutex               mutex, readMutex;
     std::condition_variable  batchesCV, spaceCV;
