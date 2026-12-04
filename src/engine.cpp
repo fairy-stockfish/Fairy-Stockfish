@@ -248,6 +248,12 @@ void Engine::load_networks() {
     // The feature layout of the network depends on the variant
     const Variant* v = variants.find(variant)->second;
 
+    // Nothing to do if the network is already loaded for this variant. Clearing the
+    // workers would discard the histories and the time management state, e.g. when
+    // a GUI sends the same UCI_Variant before every search.
+    if (networks->eval_file().current == eval_file && networks->variant() == v)
+        return;
+
     networks.modify_and_replicate([&](Eval::NNUE::Network& network) {
         network.load(CommandLine::binaryDirectory, eval_file, v);
     });
