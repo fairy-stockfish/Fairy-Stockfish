@@ -156,7 +156,9 @@ FeatureSet make_feature_set(const std::string& name) {
     fs.layout = GvnLayout::get(gVariant, o);
     if (!fs.layout)
     {
-        fs.error = "The options do not fit the variant";
+        fs.error = o.kingBuckets && !gVariant->nnueLayouts[NNUE_LAYOUT_KING].king
+                   ? "king_buckets=1 needs exactly one king per side"
+                   : "The options do not fit the variant";
         return fs;
     }
 
