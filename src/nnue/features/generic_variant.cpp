@@ -188,6 +188,11 @@ bool symmetric_rules(const Variant* v, int flip) {
         || v->castlingKingPiece[WHITE] != v->castlingKingPiece[BLACK]
         || v->nMoveRuleTypes[WHITE] != v->nMoveRuleTypes[BLACK])
         return false;
+    // Castling moves the king to the same files for both sides, which
+    // is symmetric for a horizontally flipped board only if the files are
+    if (v->castling && (flip == 2 || flip == 3)
+        && v->castlingKingsideFile + v->castlingQueensideFile != v->maxFile)
+        return false;
     for (PieceSet ps = v->pieceTypes; ps;)
     {
         PieceType pt = pop_lsb(ps);
@@ -281,9 +286,15 @@ void append_state_changes(const GvnLayout&  l,
 
     if (l.has(GVN_CASTLING))
     {
-        const CastlingRights rights[4] = {
-          p == WHITE ? WHITE_OO : BLACK_OO, p == WHITE ? WHITE_OOO : BLACK_OOO,
-          p == WHITE ? BLACK_OO : WHITE_OO, p == WHITE ? BLACK_OOO : WHITE_OOO};
+        // Castling to the right and left on the oriented board, so that the files
+        // are swapped for the black perspective if its board is flipped horizontally
+        const bool           swap      = p == BLACK && (l.options.flip == 2 || l.options.flip == 3);
+        const CastlingRights own       = p == WHITE ? WHITE_CASTLING : BLACK_CASTLING;
+        const CastlingRights opp       = p == WHITE ? BLACK_CASTLING : WHITE_CASTLING;
+        const CastlingRights right     = swap ? QUEEN_SIDE : KING_SIDE;
+        const CastlingRights left      = swap ? KING_SIDE : QUEEN_SIDE;
+        const CastlingRights rights[4] = {CastlingRights(own & right), CastlingRights(own & left),
+                                          CastlingRights(opp & right), CastlingRights(opp & left)};
         for (int i = 0; i < 4; ++i)
         {
             bool ab = vb && (before.castlingRights & rights[i]);

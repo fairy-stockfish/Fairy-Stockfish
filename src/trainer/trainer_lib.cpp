@@ -475,6 +475,130 @@ class BatchStream {
 
 bool initialized = false;
 
+// The FEN of a position with swapped colors and the board transformed like
+// the board of the black perspective (see GvnOptions::flip), or an empty
+// string if the FEN has fields that are not supported.
+std::string mirrored_fen(const std::string& fen, const Variant* v, int flip) {
+    std::istringstream       ss(fen);
+    std::vector<std::string> fields;
+    for (std::string token; ss >> token;)
+        fields.push_back(token);
+    if (fields.size() < 2)
+        return std::string();
+
+    auto swap_case = [](char c) {
+        return std::islower(static_cast<unsigned char>(c))
+               ? char(std::toupper(static_cast<unsigned char>(c)))
+               : char(std::tolower(static_cast<unsigned char>(c)));
+    };
+
+    // Board as tokens per rank, empty strings for empty squares
+    std::string                           board = fields[0], pocket;
+    std::vector<std::vector<std::string>> ranks(1);
+    for (std::size_t i = 0; i < board.size(); ++i)
+    {
+        char c = board[i];
+        if (c == '[')
+        {
+            pocket = board.substr(i);
+            break;
+        }
+        if (c == '/')
+            ranks.emplace_back();
+        else if (std::isdigit(static_cast<unsigned char>(c)))
+        {
+            int n = 0;
+            while (i < board.size() && std::isdigit(static_cast<unsigned char>(board[i])))
+                n = 10 * n + (board[i++] - '0');
+            --i;
+            ranks.back().insert(ranks.back().end(), n, std::string());
+        }
+        else if (c == '+' && i + 1 < board.size())
+            ranks.back().push_back(std::string(1, c) + swap_case(board[++i]));
+        else if (c == '~' && !ranks.back().empty())
+            ranks.back().back() += c;
+        else
+            ranks.back().push_back(std::string(1, swap_case(c)));
+    }
+    if (int(ranks.size()) != v->maxRank + 1)
+        return std::string();
+    if (flip == 1 || flip == 2)
+        std::reverse(ranks.begin(), ranks.end());
+    std::string result;
+    for (auto& rank : ranks)
+    {
+        if (flip == 2 || flip == 3)
+            std::reverse(rank.begin(), rank.end());
+        int empty = 0;
+        for (const auto& token : rank)
+        {
+            if (token.empty())
+            {
+                empty++;
+                continue;
+            }
+            if (empty)
+                result += std::to_string(empty);
+            empty = 0;
+            result += token;
+        }
+        if (empty)
+            result += std::to_string(empty);
+        result += '/';
+    }
+    result.pop_back();
+    for (char c : pocket)
+        result += std::isalpha(static_cast<unsigned char>(c)) ? swap_case(c) : c;
+
+    result += fields[1] == "w" ? " b" : " w";
+
+    // Castling rights, swapping the sides if the board is flipped horizontally
+    if (fields.size() > 2)
+    {
+        std::string castling;
+        for (char c : fields[2])
+        {
+            if (c != '-' && c != 'K' && c != 'Q' && c != 'k' && c != 'q')
+                return std::string();
+            if (c != '-' && (flip == 2 || flip == 3))
+                c = c == 'K' ? 'Q' : c == 'Q' ? 'K' : c == 'k' ? 'q' : 'k';
+            castling += c == '-' ? c : swap_case(c);
+        }
+        result += " " + castling;
+    }
+
+    // En passant square
+    if (fields.size() > 3)
+    {
+        const std::string& ep = fields[3];
+        if (ep != "-")
+        {
+            if (ep.size() < 2 || !std::isalpha(static_cast<unsigned char>(ep[0])))
+                return std::string();
+            File f = File(ep[0] - 'a');
+            Rank r = Rank(std::atoi(ep.c_str() + 1) - 1);
+            if (flip == 1 || flip == 2)
+                r = Rank(v->maxRank - r);
+            if (flip == 2 || flip == 3)
+                f = File(v->maxFile - f);
+            result += " " + std::string(1, char('a' + f)) + std::to_string(r + 1);
+        }
+        else
+            result += " -";
+    }
+
+    // Check counts are swapped, other fields are kept
+    for (std::size_t i = 4; i < fields.size(); ++i)
+    {
+        auto plus = fields[i].find('+');
+        result += " "
+                + (plus != std::string::npos
+                     ? fields[i].substr(plus + 1) + "+" + fields[i].substr(0, plus)
+                     : fields[i]);
+    }
+    return result;
+}
+
 }  // namespace
 
 extern "C" {
@@ -756,6 +880,63 @@ FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plie
                     found->second.second = after;
                 }
             }
+        }
+    }
+    return errors;
+}
+
+// Plays random games and checks for a feature set that shares the weights of both
+// perspectives (mirrored) that the features of the white perspective are the
+// features of the black perspective in the position with swapped colors. Returns
+// the number of mismatches, -1 for an invalid and -3 for a feature set that is not mirrored.
+FSF_EXPORT int fsf_check_symmetry(const char* featureSet, int games, int plies, int seed) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout)
+        return -1;
+    const GvnLayout& l = *fs.layout;
+    if (l.options.symmetry != GVN_MIRRORED)
+        return -3;
+    std::mt19937 rng(seed);
+    int          errors = 0;
+
+    auto active = [&](const Position& pos, Color c) {
+        FeatureIndexList list;
+        GenericVariant::append_active_indices(pos, l, c, list);
+        return std::multiset<int>(list.begin(), list.end());
+    };
+
+    for (int g = 0; g < games; ++g)
+    {
+        Position              pos;
+        std::deque<StateInfo> states(1);
+        pos.set(gVariant, gVariant->startFen, gVariant->chess960, &states.back(), nullptr);
+
+        for (int ply = 0; ply < plies; ++ply)
+        {
+            const std::string fen  = pos.fen();
+            const std::string mfen = mirrored_fen(fen, gVariant, l.options.flip);
+            if (!mfen.empty()
+                && FEN::validate_fen(mfen, gVariant, gVariant->chess960) == FEN::FEN_OK)
+            {
+                Position  mpos;
+                StateInfo st;
+                mpos.set(gVariant, mfen, gVariant->chess960, &st, nullptr);
+                if (GenericVariant::applicable(pos, l) && GenericVariant::applicable(mpos, l)
+                    && (active(pos, WHITE) != active(mpos, BLACK)
+                        || active(pos, BLACK) != active(mpos, WHITE)
+                        || GenericVariant::bucket(pos, l) != GenericVariant::bucket(mpos, l)))
+                {
+                    errors++;
+                    std::cerr << "Symmetry mismatch in " << fen << " and " << mfen << std::endl;
+                }
+            }
+
+            MoveList<LEGAL> moves(pos);
+            if (!moves.size() || pos.is_immediate_game_end())
+                break;
+            Move m = *(moves.begin() + rng() % moves.size());
+            states.emplace_back();
+            pos.do_move(m, states.back());
         }
     }
     return errors;

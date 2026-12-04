@@ -89,6 +89,10 @@ FSF_EXPORT void         destroy_sparse_batch(SparseBatch* batch);
 
 // Checks the incremental feature updates in random games, returns the number of errors
 FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plies, int seed);
+
+// Checks that the features of mirrored feature sets are the same for both
+// perspectives in positions with swapped colors, returns the number of errors
+FSF_EXPORT int fsf_check_symmetry(const char* featureSet, int games, int plies, int seed);
 }
 
 #endif  // #ifndef FSF_TRAINER_LIB_H_INCLUDED
