@@ -95,7 +95,7 @@ constexpr IndexType MaxPSQTBuckets = 8;
 constexpr IndexType MaxLayerStacks = 8;
 
 // Maximum number of simultaneously active features
-constexpr IndexType MaxActiveFeatures = 128;
+constexpr IndexType MaxActiveFeatures = 512;
 using FeatureIndexList                = ValueList<IndexType, MaxActiveFeatures>;
 
 // The pieces on the board and in hand an accumulator was computed for
@@ -103,6 +103,8 @@ struct PieceState {
     Piece        pieces[SQUARE_NB];
     Bitboard     pieceBB;
     std::int16_t handCount[COLOR_NB][PIECE_TYPE_NB];
+    // The other game state, only used by the generic features
+    NnueState state;
 };
 
 // Round n up to be a multiple of base

@@ -1803,6 +1803,9 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     assert(m.is_ok());
     assert(&newSt != st);
 
+    // Used by NNUE
+    dp.stateBefore = nnue_state();
+
     Key k = st->key ^ Zobrist::side;
 
     // Copy some fields of the old state to our new StateInfo object except the
@@ -2416,6 +2419,9 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
 
     // Update king attacks used for fast check detection
     set_check_info();
+
+    // Used by NNUE
+    dp.stateAfter = nnue_state();
 
     // Calculate the repetition info. It is the ply distance from the previous
     // occurrence of the same position, negative in the 3-fold case, or zero

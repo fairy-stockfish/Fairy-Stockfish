@@ -118,6 +118,9 @@ class NetworkImpl final: public NetworkBase {
     LayerStackType network[Arch::LayerStacks];
 
     const Variant* var = nullptr;
+
+    // Owns the feature layout if it is read from the network file
+    std::shared_ptr<const void> layoutOwner;
 };
 
 // The network used for evaluation. The architecture

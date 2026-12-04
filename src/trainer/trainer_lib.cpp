@@ -1,0 +1,692 @@
+/*
+  Fairy-Stockfish, a UCI chess variant playing engine derived from Stockfish
+  Copyright (C) 2018-2026 Fabian Fichter
+
+  Fairy-Stockfish is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  Fairy-Stockfish is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Shared library for the NNUE trainer (variant-nnue-pytorch). It reads training
+// data in the format of training_data.h and computes the input features with the
+// feature code of the engine, so that trainer and engine cannot disagree on them.
+// The batch interface is compatible with the data loader of the trainer.
+
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <set>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "../bitboard.h"
+#include "../evaluate.h"
+#include "../movegen.h"
+#include "../nnue/features/generic_variant.h"
+#include "../piece.h"
+#include "../position.h"
+#include "../psqt.h"
+#include "../types.h"
+#include "../uci.h"
+#include "../variant.h"
+#include "trainer_lib.h"
+#include "training_data.h"
+
+using namespace Stockfish;
+using namespace Stockfish::Eval::NNUE::Features;
+using Stockfish::Eval::NNUE::FeatureIndexList;
+
+namespace {
+
+const Variant* gVariant = nullptr;
+std::string    gVariantName;
+std::string    gLastError;
+
+// A feature set as named by the trainer: "GVN" or "GVN^" (factorized),
+// optionally followed by options, e.g. "GVN^:symmetry=split,king_buckets=1"
+struct FeatureSet {
+    std::shared_ptr<const GvnLayout> layout;
+    bool                             factorized   = false;
+    int                              numVirtual   = 0;  // Real and virtual features
+    int                              maxFactors   = 0;  // Virtual features per real feature
+    int                              maxActive    = 0;  // Per perspective, including factors
+    int                              sharedOffset = -1;
+    int                              piecesOffset = -1;
+    std::string                      error;
+
+    // The virtual features of a real feature
+    int factors(int f, int* out) const {
+        int n = 0;
+        if (!factorized)
+            return n;
+        const GvnLayout& l     = *layout;
+        const int        local = f % l.halfDimensions;
+        if (sharedOffset >= 0)
+            out[n++] = sharedOffset + local;
+        if (piecesOffset >= 0)
+        {
+            int p = local - l.offset[GVN_PIECES];
+            if (p >= 0 && p < int(l.pieces->dimensions))
+                out[n++] = piecesOffset + p % l.pieces->pieceIndices;
+        }
+        return n;
+    }
+};
+
+int parse_option(const std::string& key, const std::string& value) {
+    if (key == "symmetry")
+        return value == "mirrored" ? GVN_MIRRORED
+             : value == "tagged"   ? GVN_TAGGED
+             : value == "split"    ? GVN_SPLIT
+                                   : std::atoi(value.c_str());
+    if (key == "bucket")
+        return value == "material" ? GVN_BUCKET_MATERIAL
+             : value == "fill"     ? GVN_BUCKET_FILL
+             : value == "none"     ? GVN_BUCKET_NONE
+                                   : std::atoi(value.c_str());
+    return std::atoi(value.c_str());
+}
+
+FeatureSet make_feature_set(const std::string& name) {
+    FeatureSet fs;
+    if (!gVariant)
+    {
+        fs.error = "fsf_init has not been called";
+        return fs;
+    }
+
+    std::string base = name.substr(0, name.find(':'));
+    if (base != "GVN" && base != "GVN^")
+    {
+        fs.error = "Unknown feature set " + base;
+        return fs;
+    }
+    fs.factorized = base == "GVN^";
+
+    GvnOptions o = GvnOptions::automatic(gVariant);
+    if (name.find(':') != std::string::npos)
+    {
+        std::stringstream ss(name.substr(name.find(':') + 1));
+        for (std::string item; std::getline(ss, item, ',');)
+        {
+            auto eq = item.find('=');
+            if (eq == std::string::npos)
+                continue;
+            std::string key = item.substr(0, eq), value = item.substr(eq + 1);
+            if (value == "auto")
+                continue;
+            int v = parse_option(key, value);
+            if (key == "symmetry")
+                o.symmetry = std::uint8_t(v);
+            else if (key == "king_buckets")
+                o.kingBuckets = std::uint8_t(v);
+            else if (key == "bucket")
+                o.bucket = std::uint8_t(v);
+            else if (key == "flip")
+                o.flip = std::uint8_t(v);
+            else if (key != "l1")
+            {
+                fs.error = "Unknown option " + key;
+                return fs;
+            }
+        }
+    }
+
+    fs.layout = GvnLayout::get(gVariant, o);
+    if (!fs.layout)
+    {
+        fs.error = "The options do not fit the variant";
+        return fs;
+    }
+
+    const GvnLayout& l = *fs.layout;
+    fs.numVirtual      = l.dimensions;
+    if (fs.factorized)
+    {
+        if (l.options.symmetry == GVN_SPLIT)
+        {
+            fs.sharedOffset = fs.numVirtual;
+            fs.numVirtual += l.halfDimensions;
+            fs.maxFactors++;
+        }
+        if (l.options.kingBuckets)
+        {
+            fs.piecesOffset = fs.numVirtual;
+            fs.numVirtual += l.pieces->pieceIndices;
+            fs.maxFactors++;
+        }
+    }
+
+    // Upper bound of active features of one perspective
+    const Variant* v = gVariant;
+    int real = l.squares + (v->nnueUsePockets ? v->nnueMaxPieces : 0) + 4 + 1 + 2 * l.checksDepth
+             + (l.has(GVN_GATES) ? 2 * l.squares : 0) + (l.has(GVN_PROMOTED) ? l.squares : 0) + 8;
+    real         = std::min(real, int(Eval::NNUE::MaxActiveFeatures));
+    fs.maxActive = real * (1 + fs.maxFactors);
+    return fs;
+}
+
+// Features of a position for one perspective, including the virtual ones
+int fill_features(const FeatureSet& fs, const Position& pos, Color perspective, int* out) {
+    FeatureIndexList active;
+    GenericVariant::append_active_indices(pos, *fs.layout, perspective, active);
+    int n = 0;
+    for (auto idx : active)
+    {
+        out[n++] = int(idx);
+        n += fs.factors(int(idx), out + n);
+    }
+    return n;
+}
+
+// A batch that owns its arrays
+struct OwnedBatch: SparseBatch {
+    OwnedBatch(const FeatureSet& fs, int n) {
+        num_inputs                = fs.numVirtual;
+        size                      = 0;
+        max_active_features       = fs.maxActive;
+        is_white                  = new float[n];
+        outcome                   = new float[n];
+        score                     = new float[n];
+        white                     = new int[std::size_t(n) * max_active_features];
+        black                     = new int[std::size_t(n) * max_active_features];
+        white_values              = new float[std::size_t(n) * max_active_features];
+        black_values              = new float[std::size_t(n) * max_active_features];
+        psqt_indices              = new int[n];
+        layer_stack_indices       = new int[n];
+        num_active_white_features = num_active_black_features = 0;
+        std::fill_n(white, std::size_t(n) * max_active_features, -1);
+        std::fill_n(black, std::size_t(n) * max_active_features, -1);
+        std::fill_n(white_values, std::size_t(n) * max_active_features, 0.0f);
+        std::fill_n(black_values, std::size_t(n) * max_active_features, 0.0f);
+    }
+
+    ~OwnedBatch() {
+        delete[] is_white;
+        delete[] outcome;
+        delete[] score;
+        delete[] white;
+        delete[] black;
+        delete[] white_values;
+        delete[] black_values;
+        delete[] psqt_indices;
+        delete[] layer_stack_indices;
+    }
+
+    // Adds a position. Returns false if it does not fit the network.
+    bool add(const FeatureSet& fs, const Position& pos, const Training::Record& r) {
+        if (!GenericVariant::applicable(pos, *fs.layout))
+            return false;
+        const std::size_t offset = std::size_t(size) * max_active_features;
+        int               nw     = fill_features(fs, pos, WHITE, white + offset);
+        int               nb     = fill_features(fs, pos, BLACK, black + offset);
+        if (nw > max_active_features || nb > max_active_features)
+        {
+            std::cerr << "Too many active features in " << r.fen << std::endl;
+            std::abort();
+        }
+        std::fill_n(white_values + offset, nw, 1.0f);
+        std::fill_n(black_values + offset, nb, 1.0f);
+        num_active_white_features += nw;
+        num_active_black_features += nb;
+        is_white[size]     = pos.side_to_move() == WHITE ? 1.0f : 0.0f;
+        outcome[size]      = (r.result + 1.0f) / 2.0f;
+        score[size]        = r.score;
+        psqt_indices[size] = layer_stack_indices[size] = GenericVariant::bucket(pos, *fs.layout);
+        size++;
+        return true;
+    }
+};
+
+// Reads records from files and turns them into batches with worker threads
+class BatchStream {
+   public:
+    BatchStream(FeatureSet                      featureSet,
+                int                             concurrency,
+                const std::vector<std::string>& files,
+                int                             size,
+                bool                            cycle,
+                bool                            filter,
+                int                             randomFenSkipping) :
+        fs(std::move(featureSet)),
+        filenames(files),
+        batchSize(size),
+        cyclic(cycle),
+        filtered(filter),
+        skipProbability(randomFenSkipping ? double(randomFenSkipping) / (randomFenSkipping + 1)
+                                          : 0.0) {
+        open_next_file();
+        runningWorkers = std::max(concurrency, 1);
+        for (int i = 0; i < std::max(concurrency, 1); ++i)
+            workers.emplace_back([this, i] { work(i); });
+    }
+
+    ~BatchStream() {
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            stop = true;
+        }
+        batchesCV.notify_all();
+        spaceCV.notify_all();
+        for (auto& t : workers)
+            t.join();
+        for (auto* b : batches)
+            delete b;
+    }
+
+    OwnedBatch* next() {
+        std::unique_lock<std::mutex> lock(mutex);
+        batchesCV.wait(lock, [&] { return !batches.empty() || runningWorkers == 0; });
+        if (batches.empty())
+            return nullptr;
+        OwnedBatch* b = batches.front();
+        batches.pop_front();
+        spaceCV.notify_one();
+        return b;
+    }
+
+   private:
+    void open_next_file() {
+        while (fileIndex < filenames.size())
+        {
+            if (reader.open(filenames[fileIndex++]))
+            {
+                auto it = reader.get_header().find("variant");
+                if (it != reader.get_header().end() && it->second != gVariantName)
+                    std::cerr << "Warning: " << filenames[fileIndex - 1] << " is for variant "
+                              << it->second << ", not " << gVariantName << std::endl;
+                return;
+            }
+            std::cerr << "Cannot read training data " << filenames[fileIndex - 1] << std::endl;
+        }
+    }
+
+    // Reads the records of the next batch. Returns false at the end of the data.
+    bool read_records(std::vector<Training::Record>& records, std::mt19937_64& rng) {
+        std::lock_guard<std::mutex> lock(readMutex);
+        std::bernoulli_distribution skip(skipProbability);
+        records.clear();
+        Training::Record r;
+        int              wraps = 0;
+        while (int(records.size()) < batchSize)
+        {
+            if (!reader.read(r))
+            {
+                if (fileIndex < filenames.size())
+                    open_next_file();
+                else if (cyclic && !filenames.empty() && wraps++ < 2)
+                {
+                    fileIndex = 0;
+                    open_next_file();
+                }
+                else
+                    return !records.empty();
+                continue;
+            }
+            wraps = 0;
+            if ((r.flags & Training::FLAG_SKIP) || std::abs(r.score) >= VALUE_NONE
+                || (skipProbability > 0 && skip(rng)))
+                continue;
+            records.push_back(r);
+        }
+        return true;
+    }
+
+    void work(int id) {
+        std::mt19937_64               rng(std::random_device{}() + id);
+        std::vector<Training::Record> records;
+        Position                      pos;
+        StateInfo                     st;
+
+        while (true)
+        {
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                spaceCV.wait(lock, [&] { return stop || batches.size() < 2 * workers.size() + 2; });
+                if (stop)
+                    break;
+            }
+            if (!read_records(records, rng))
+                break;
+
+            auto* batch = new OwnedBatch(fs, int(records.size()));
+            for (const auto& r : records)
+            {
+                pos.set(gVariant, r.fen, gVariant->chess960, &st, nullptr);
+                if (filtered)
+                {
+                    if (pos.checkers())
+                        continue;
+                    if (!r.move.empty())
+                    {
+                        std::string move = r.move;
+                        Move        m    = UCI::to_move(pos, move);
+                        if (m != Move::none() && pos.capture(m))
+                            continue;
+                    }
+                }
+                batch->add(fs, pos, r);
+            }
+            if (batch->size == 0)
+            {
+                delete batch;
+                continue;
+            }
+
+            std::unique_lock<std::mutex> lock(mutex);
+            batches.push_back(batch);
+            batchesCV.notify_one();
+        }
+
+        std::unique_lock<std::mutex> lock(mutex);
+        runningWorkers--;
+        batchesCV.notify_all();
+    }
+
+    FeatureSet               fs;
+    std::vector<std::string> filenames;
+    std::size_t              fileIndex = 0;
+    Training::Reader         reader;
+    int                      batchSize;
+    bool                     cyclic;
+    bool                     filtered;
+    double                   skipProbability;
+
+    std::mutex               mutex, readMutex;
+    std::condition_variable  batchesCV, spaceCV;
+    std::deque<OwnedBatch*>  batches;
+    std::vector<std::thread> workers;
+    int                      runningWorkers = 0;
+    bool                     stop           = false;
+};
+
+bool initialized = false;
+
+}  // namespace
+
+extern "C" {
+
+// Initializes the engine tables and selects the variant. The variants file
+// may be empty or the path of an ini file with additional variants.
+FSF_EXPORT bool fsf_init(const char* variant, const char* variantsFile) {
+    if (!initialized)
+    {
+        pieceMap.init();
+        variants.init();
+        UCI::init(Options);
+        Bitboards::init();
+        Position::init();
+        // Make the positions report their changes for the incremental updates
+        Eval::useNNUE = true;
+        initialized   = true;
+    }
+
+    if (variantsFile && *variantsFile)
+    {
+        std::ifstream file(variantsFile);
+        if (!file)
+        {
+            gLastError = std::string("Cannot open ") + variantsFile;
+            return false;
+        }
+        variants.parse_istream<false>(file);
+        UCI::reset_variant_cache();
+    }
+
+    auto it = variants.find(variant);
+    if (it == variants.end())
+    {
+        gLastError = std::string("Unknown variant ") + variant;
+        return false;
+    }
+    gVariant     = it->second;
+    gVariantName = variant;
+    UCI::init_variant(gVariant);
+    PSQT::init(gVariant);
+    return true;
+}
+
+FSF_EXPORT const char* fsf_last_error() { return gLastError.c_str(); }
+
+// The description of a feature set as JSON, or nullptr if it is invalid
+FSF_EXPORT const char* fsf_schema(const char* featureSet) {
+    static thread_local std::string json;
+    FeatureSet                      fs = make_feature_set(featureSet);
+    if (!fs.layout)
+    {
+        gLastError = fs.error;
+        return nullptr;
+    }
+    json = fs.layout->json();
+    json.pop_back();  // Extend the object
+    std::ostringstream ss;
+    ss << json << ", \"variant\": \"" << gVariantName << "\""
+       << ", \"factorized\": " << (fs.factorized ? "true" : "false")
+       << ", \"num_real_features\": " << fs.layout->dimensions
+       << ", \"num_virtual_features\": " << fs.numVirtual << ", \"max_factors\": " << fs.maxFactors
+       << ", \"max_active_features\": " << fs.maxActive << "}";
+    json = ss.str();
+    return json.c_str();
+}
+
+// Fills the virtual features of each real feature, maxFactors per feature, -1 for none
+FSF_EXPORT bool fsf_factor_table(const char* featureSet, int* out, int maxFactors) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout || maxFactors < fs.maxFactors)
+        return false;
+    int buffer[8];
+    for (int f = 0; f < fs.layout->dimensions; ++f)
+    {
+        int n = fs.factors(f, buffer);
+        for (int i = 0; i < maxFactors; ++i)
+            out[std::size_t(f) * maxFactors + i] = i < n ? buffer[i] : -1;
+    }
+    return true;
+}
+
+// Fills the initial PSQT values (piece values) of the real features
+FSF_EXPORT bool fsf_initial_psqt(const char* featureSet, float* out) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout)
+        return false;
+    std::vector<int> values = GenericVariant::initial_psqt(*fs.layout, PieceValue[MG]);
+    std::copy(values.begin(), values.end(), out);
+    return true;
+}
+
+// The features of a position, e.g. to compare the evaluation of the trainer with the engine
+FSF_EXPORT bool fsf_position_features(const char* featureSet,
+                                      const char* fen,
+                                      int*        white,
+                                      int*        numWhite,
+                                      int*        black,
+                                      int*        numBlack,
+                                      int*        bucket,
+                                      int*        whiteToMove) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout)
+        return false;
+    Position  pos;
+    StateInfo st;
+    pos.set(gVariant, fen, gVariant->chess960, &st, nullptr);
+    if (!GenericVariant::applicable(pos, *fs.layout))
+        return false;
+    *numWhite    = fill_features(fs, pos, WHITE, white);
+    *numBlack    = fill_features(fs, pos, BLACK, black);
+    *bucket      = GenericVariant::bucket(pos, *fs.layout);
+    *whiteToMove = pos.side_to_move() == WHITE;
+    return true;
+}
+
+// The batch stream interface of the data loader of the trainer.
+// The filename may list several files separated by ';'.
+FSF_EXPORT void* create_sparse_batch_stream(const char* featureSet,
+                                            int         concurrency,
+                                            const char* filename,
+                                            int         batchSize,
+                                            bool        cyclic,
+                                            bool        filtered,
+                                            int         randomFenSkipping) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout)
+    {
+        std::cerr << "Invalid feature set " << featureSet << ": " << fs.error << std::endl;
+        return nullptr;
+    }
+    std::vector<std::string> files;
+    std::stringstream        ss(filename);
+    for (std::string f; std::getline(ss, f, ';');)
+        if (!f.empty())
+            files.push_back(f);
+
+    return new BatchStream(std::move(fs), concurrency, files, batchSize, cyclic, filtered,
+                           randomFenSkipping);
+}
+
+FSF_EXPORT void destroy_sparse_batch_stream(void* stream) {
+    delete static_cast<BatchStream*>(stream);
+}
+
+FSF_EXPORT SparseBatch* fetch_next_sparse_batch(void* stream) {
+    return static_cast<BatchStream*>(stream)->next();
+}
+
+// Plays random games and checks that the incremental feature updates (forward,
+// backward and from cached states) match the features computed from scratch.
+// Returns the number of mismatches; details are printed to stderr.
+FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plies, int seed) {
+    FeatureSet fs = make_feature_set(featureSet);
+    if (!fs.layout)
+        return -1;
+    const GvnLayout& l = *fs.layout;
+    std::mt19937     rng(seed);
+    int              errors = 0;
+
+    auto active = [&](const Position& pos, Color c) {
+        FeatureIndexList list;
+        GenericVariant::append_active_indices(pos, l, c, list);
+        std::multiset<int> m;
+        for (auto i : list)
+            m.insert(int(i));
+        return m;
+    };
+    // Features are added and removed linearly, so the order of changes does not matter
+    auto apply = [](const std::multiset<int>& m, const FeatureIndexList& removed,
+                    const FeatureIndexList& added, bool& ok) {
+        std::map<int, int> counts;
+        for (int i : m)
+            counts[i]++;
+        for (auto i : removed)
+            counts[int(i)]--;
+        for (auto i : added)
+            counts[int(i)]++;
+        std::multiset<int> result;
+        for (auto [i, n] : counts)
+        {
+            if (n < 0)
+                ok = false;
+            for (int k = 0; k < n; ++k)
+                result.insert(i);
+        }
+        return result;
+    };
+
+    for (int g = 0; g < games; ++g)
+    {
+        Position              pos;
+        std::deque<StateInfo> states(1);
+        pos.set(gVariant, gVariant->startFen, gVariant->chess960, &states.back(), nullptr);
+        if (!GenericVariant::applicable(pos, l))
+            return -2;
+
+        // Cached states per perspective and king square
+        std::map<std::pair<int, int>, std::pair<Eval::NNUE::PieceState, std::multiset<int>>> caches;
+
+        for (int ply = 0; ply < plies; ++ply)
+        {
+            MoveList<LEGAL> moves(pos);
+            if (!moves.size() || pos.is_immediate_game_end())
+                break;
+            Move m = *(moves.begin() + rng() % moves.size());
+
+            std::multiset<int> before[COLOR_NB] = {active(pos, WHITE), active(pos, BLACK)};
+            DirtyPiece         dp;
+            states.emplace_back();
+            pos.do_move(m, states.back(), pos.gives_check(m), dp);
+            if (!GenericVariant::applicable(pos, l))
+                break;
+
+            for (Color c : {WHITE, BLACK})
+            {
+                std::multiset<int> after = active(pos, c);
+                if (!GenericVariant::requires_refresh(l, dp, c, pos))
+                {
+                    Square           ksq = GenericVariant::king_square(pos, l, c);
+                    FeatureIndexList removed, added;
+                    GenericVariant::append_changed_indices(l, ksq, dp, c, removed, added, pos);
+                    bool ok = true;
+                    if (apply(before[c], removed, added, ok) != after || !ok)
+                    {
+                        errors++;
+                        std::cerr << "Forward update mismatch, perspective " << c << " after "
+                                  << UCI::move(pos, m) << " in " << pos.fen() << std::endl;
+                    }
+                    ok = true;
+                    if (apply(after, added, removed, ok) != before[c] || !ok)
+                    {
+                        errors++;
+                        std::cerr << "Backward update mismatch, perspective " << c << " after "
+                                  << UCI::move(pos, m) << " in " << pos.fen() << std::endl;
+                    }
+                }
+
+                // The refresh from a cached state
+                Square ksq   = GenericVariant::king_square(pos, l, c);
+                auto   key   = std::make_pair(int(c), int(ksq));
+                auto   found = caches.find(key);
+                if (found == caches.end())
+                {
+                    Eval::NNUE::PieceState empty;
+                    std::memset(&empty, 0, sizeof(empty));
+                    found = caches.emplace(key, std::make_pair(empty, std::multiset<int>())).first;
+                }
+                FeatureIndexList removed, added;
+                GenericVariant::append_changed_indices(pos, l, c, found->second.first, removed,
+                                                       added);
+                bool ok              = true;
+                found->second.second = apply(found->second.second, removed, added, ok);
+                if (found->second.second != after || !ok)
+                {
+                    errors++;
+                    std::cerr << "Cache refresh mismatch, perspective " << c << " in " << pos.fen()
+                              << std::endl;
+                    found->second.second = after;
+                }
+            }
+        }
+    }
+    return errors;
+}
+
+FSF_EXPORT void destroy_sparse_batch(SparseBatch* batch) { delete static_cast<OwnedBatch*>(batch); }
+
+}  // extern "C"

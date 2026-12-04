@@ -166,6 +166,7 @@ class Position {
     PieceSet           castling_rook_pieces(Color c) const;
     PieceType          king_type() const;
     bool               nnue_use_pockets() const;
+    NnueState          nnue_state() const;
     bool               nnue_applicable() const;
     bool               free_drops() const;
     bool               fast_attacks() const;
@@ -1416,6 +1417,23 @@ inline bool Position::opposite_bishops() const {
 }
 
 inline bool Position::is_promoted(Square s) const { return promotedPieces & s; }
+
+// The game state besides the pieces as encoded by the generic NNUE features
+inline NnueState Position::nnue_state() const {
+    NnueState ns;
+    ns.walls                  = st->wallSquares;
+    ns.gates[WHITE]           = st->gatesBB[WHITE];
+    ns.gates[BLACK]           = st->gatesBB[BLACK];
+    ns.promoted[WHITE]        = promotedPieces & pieces(WHITE);
+    ns.promoted[BLACK]        = promotedPieces & pieces(BLACK);
+    ns.checksRemaining[WHITE] = std::int8_t(std::min(int(st->checksRemaining[WHITE]), 127));
+    ns.checksRemaining[BLACK] = std::int8_t(std::min(int(st->checksRemaining[BLACK]), 127));
+    ns.castlingRights         = std::uint8_t(st->castlingRights);
+    ns.countingRemaining =
+      st->countingLimit ? std::int16_t(std::max(st->countingLimit - st->countingPly, 0)) : -1;
+    ns.valid = true;
+    return ns;
+}
 
 inline bool Position::is_chess960() const { return chess960; }
 

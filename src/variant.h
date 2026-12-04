@@ -45,8 +45,10 @@ enum NnueLayoutType {
 };
 
 struct NnueLayout {
-    PieceType king       = NO_PIECE_TYPE;
-    int       dimensions = 0;
+    PieceType king         = NO_PIECE_TYPE;
+    int       dimensions   = 0;
+    int       kingSquares  = 0;  // Number of king buckets
+    int       pieceIndices = 0;  // Features per king bucket
     int       pieceSquareIndex[COLOR_NB][PIECE_NB];
     int       pieceHandIndex[COLOR_NB][PIECE_NB];
     int       kingSquareIndex[SQUARE_NB];

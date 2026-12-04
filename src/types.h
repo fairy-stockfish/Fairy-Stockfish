@@ -909,6 +909,18 @@ enum Rank : int {
     RANK_MAX = RANK_NB - 1
 };
 
+// The parts of the game state besides the pieces that the generic
+// NNUE features encode. A cleared state (valid == false) has no features.
+struct NnueState {
+    Bitboard     walls;
+    Bitboard     gates[2];
+    Bitboard     promoted[2];
+    std::int8_t  checksRemaining[2];
+    std::int16_t countingRemaining;  // Plies until the counting rule ends the game, -1 if none
+    std::uint8_t castlingRights;
+    bool         valid;
+};
+
 // Keep track of what a move changes on the board (used by NNUE)
 struct DirtyPiece {
 
@@ -925,6 +937,10 @@ struct DirtyPiece {
     // From and to squares, which may be SQ_NONE
     Square from[12];
     Square to[12];
+
+    // The state before and after the move, for the generic features
+    NnueState stateBefore;
+    NnueState stateAfter;
 };
 
 /// Score enum stores a middlegame and an endgame value in a single integer (enum).
