@@ -1169,9 +1169,9 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
     // Count strong pawns as queens already, so that promoting only gains the value of a pawn
     Value maxValue = pos.non_pawn_material(strongSide) + pos.count<PAWN>(strongSide) * QueenValueMg;
     Value result   = (maxValue - pos.count<PAWN>(strongSide) * PawnValueMg) * int(VALUE_KNOWN_WIN)
-                     / int(VALUE_KNOWN_WIN + maxValue)
-                   - pos.non_pawn_material(weakSide) + push_to_edge(strongKing, pos)
-                   + push_close(strongKing, weakKing);
+                   / int(VALUE_KNOWN_WIN + maxValue)
+                 - pos.non_pawn_material(weakSide) + push_to_edge(strongKing, pos)
+                 + push_close(strongKing, weakKing);
 
     // The strong king should be boxed in, so penalize its free flight squares
     int strongMobility =
@@ -1273,13 +1273,13 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
         for (Bitboard pieceSquares = pos.pieces(weakSide) ^ pos.pieces(weakSide, PAWN, KING);
              pieceSquares;)
         {
-            Square    s                   = pop_lsb(pieceSquares);
-            PieceType pt                  = type_of(pos.piece_on(s));
-            Bitboard  checkSquares        = pos.attacks_from(strongSide, pt, strongKing);
-            Bitboard  safeChecks          = checkSquares
-                                          & (~PseudoAttacks[strongSide][KING][strongKing]
-                                             | PseudoAttacks[weakSide][KING][weakKing]);
-            Bitboard  reachableSafeChecks = pos.attacks_from(weakSide, pt, s) & safeChecks;
+            Square    s            = pop_lsb(pieceSquares);
+            PieceType pt           = type_of(pos.piece_on(s));
+            Bitboard  checkSquares = pos.attacks_from(strongSide, pt, strongKing);
+            Bitboard  safeChecks   = checkSquares
+                                & (~PseudoAttacks[strongSide][KING][strongKing]
+                                   | PseudoAttacks[weakSide][KING][weakKing]);
+            Bitboard reachableSafeChecks = pos.attacks_from(weakSide, pt, s) & safeChecks;
             for (Bitboard b = safeChecks; b;)
             {
                 Square checkSquare = pop_lsb(b);

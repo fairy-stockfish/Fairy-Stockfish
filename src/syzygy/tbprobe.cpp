@@ -302,7 +302,7 @@ inline void swap_endian(T& x) {
         tmp = c[i], c[i] = c[End - i], c[End - i] = tmp;
 }
 template<>
-inline void swap_endian<uint8_t>(uint8_t&) { }
+inline void swap_endian<uint8_t>(uint8_t&) {}
 
 template<typename T, int LE>
 T number(void* addr) {
@@ -560,7 +560,7 @@ struct TBTable {
 
     TBTable() :
         ready(false),
-        baseAddress(nullptr) { }
+        baseAddress(nullptr) {}
     explicit TBTable(const std::string& code);
     explicit TBTable(const TBTable<WDL>& wdl);
 

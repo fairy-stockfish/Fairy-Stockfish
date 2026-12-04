@@ -163,8 +163,8 @@ void TimeManagement::init(const Position&     pos,
     {
         TimePoint limit =
           std::max(TimePoint(1), TimePoint(0.8097 * limits.time[us] - moveOverhead));
-        optimumTime     = std::min(optimumTime * 8 / 5, std::max(optimumTime, limit));
-        maximumTime     = std::max(optimumTime, std::min(maximumTime * 8 / 5, limit));
+        optimumTime = std::min(optimumTime * 8 / 5, std::max(optimumTime, limit));
+        maximumTime = std::max(optimumTime, std::min(maximumTime * 8 / 5, limit));
     }
 
     if (options["Ponder"])
