@@ -641,7 +641,15 @@ FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plie
         GenericVariant::append_active_indices(pos, l, c, list);
         std::multiset<int> m;
         for (auto i : list)
+        {
+            if (int(i) >= l.dimensions)
+            {
+                errors++;
+                std::cerr << "Feature " << i << " out of range " << l.dimensions << " in "
+                          << pos.fen() << std::endl;
+            }
             m.insert(int(i));
+        }
         return m;
     };
     // Features are added and removed linearly, so the order of changes does not matter
@@ -690,9 +698,20 @@ FSF_EXPORT int fsf_check_incremental(const char* featureSet, int games, int plie
             if (!GenericVariant::applicable(pos, l))
                 break;
 
+            // The training data stores FENs, so the position of the FEN must have the same features
+            Position  fenPos;
+            StateInfo fenSt;
+            fenPos.set(gVariant, pos.fen(), gVariant->chess960, &fenSt, nullptr);
+
             for (Color c : {WHITE, BLACK})
             {
                 std::multiset<int> after = active(pos, c);
+                if (active(fenPos, c) != after)
+                {
+                    errors++;
+                    std::cerr << "FEN round trip mismatch, perspective " << c << " in " << pos.fen()
+                              << std::endl;
+                }
                 if (!GenericVariant::requires_refresh(l, dp, c, pos))
                 {
                     Square           ksq = GenericVariant::king_square(pos, l, c);

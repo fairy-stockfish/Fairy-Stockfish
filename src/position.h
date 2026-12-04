@@ -1432,6 +1432,11 @@ inline NnueState Position::nnue_state() const {
     ns.countingRemaining =
       st->countingLimit ? std::int16_t(std::max(st->countingLimit - st->countingPly, 0)) : -1;
     ns.valid = true;
+    // Gates without pieces to gate have no effect, and set() does not reset them
+    if (seirawan_gating() && !captures_to_hand())
+        for (Color c : {WHITE, BLACK})
+            if (!count_in_hand(c, ALL_PIECES))
+                ns.gates[c] = 0;
     return ns;
 }
 
