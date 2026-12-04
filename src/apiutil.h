@@ -868,7 +868,9 @@ check_standard_castling(std::array<std::string, 2>&                   castlingIn
     {
         if (castlingInfoSplitted[c].size() == 0)
             continue;
-        if (kingPositions[c] != kingPositionsStart[c])
+        // With gating, the flags can specify gates only, which remain after the king moved
+        if (kingPositions[c] != kingPositionsStart[c]
+            && (!v->gating || castlingInfoSplitted[c].find_first_of("kq") != std::string::npos))
         {
             std::cerr << "The " << color_to_string(c)
                       << " KING has moved. Castling is no longer valid for " << color_to_string(c)

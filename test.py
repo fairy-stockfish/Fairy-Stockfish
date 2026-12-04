@@ -257,6 +257,7 @@ variant_positions = {
         "k7/8/8/8/8/8/8/K7[] w - - 0 1": (True, True),  # K vs K
         "k7/8/8/8/8/8/8/KH6[] w - - 0 1": (False, True),  # KH vs K
         "k7/8/8/8/8/8/8/4K3[E] w E - 0 1": (False, True),  # KE vs K
+        "r2q1rk1/1ppb1pp1/p1nbpn1p/3p4/PP1P3P/2PBPN2/3N1PP1/R1BQ1RKE[Heh] b ACDad - 2 10": (False, False),  # gates after castling
     },
     "cambodian": {
         "rnsmksnr/8/pppppppp/8/8/PPPPPPPP/8/RNSKMSNR w DEde 0 0 1": (False, False),  # startpos
