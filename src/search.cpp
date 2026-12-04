@@ -2617,6 +2617,10 @@ void SearchManager::output_pv(Search::Worker&           worker,
         if (depth == 1 && usePreviousScore && i > 0)
             continue;
 
+        // A search that was stopped before its first iteration has no PV to print
+        if (usePreviousScore && rootMoves[i].previousPV.empty())
+            continue;
+
         Depth d = usePreviousScore ? std::max(1, depth - 1) : depth;
         Value v = usePreviousScore ? rootMoves[i].previousScore : rootMoves[i].uciScore;
 
