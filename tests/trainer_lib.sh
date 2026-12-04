@@ -26,6 +26,9 @@ python3 ../tests/trainer/mkfsf.py "$TMP"
 for f in "$TMP"/*.fsf; do
   variant=$(basename "$f" .fsf | sed -n 's/.*_//p')
   "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 4 8 > /dev/null 2>&1
+  # A cyclic stream must end even if no position can be used
+  timeout 120 "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 4 8 cyclic > /dev/null 2>&1 \
+    || [ $? -ne 124 ] || { echo "cyclic stream of $(basename "$f") does not end"; exit 1; }
 done
 
 # Incremental updates, refreshes and FENs of the training data must agree

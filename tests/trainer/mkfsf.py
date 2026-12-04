@@ -60,3 +60,7 @@ zh = ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[] w KQkq - 0 1',
       'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[' + 'Q' * 20 + '] w KQkq - 0 1',
       'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[' + 'Q' * 300 + 'q' * 300 + 'P' * 300 + '] w KQkq - 0 1']
 write('pockets_crazyhouse.fsf', header('crazyhouse') + b''.join(record(f) for f in zh * 5))
+
+# Only positions that are discarded, which a cyclic stream must not read forever
+write('allskipped.fsf', header() + b''.join(record(f, flags=2) for f in good * 10))
+write('allbad.fsf', header() + b''.join(record(f) for f in bad[:5] * 10))
