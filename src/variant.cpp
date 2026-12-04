@@ -2124,7 +2124,9 @@ Variant* Variant::conclude() {
             }
         else
             layout.kingSquareIndex[SQ_A1] = nnueKingSquare++ * nnuePieceIndices;
-        layout.dimensions = nnueKingSquare * nnuePieceIndices;
+        layout.dimensions   = nnueKingSquare * nnuePieceIndices;
+        layout.kingSquares  = nnueKingSquare;
+        layout.pieceIndices = nnuePieceIndices;
     }
 
     // Determine maximum piece count

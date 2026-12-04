@@ -360,6 +360,14 @@ template void AccumulatorStack::evaluate<VariantArchitecture>(
   const Position&                                pos,
   const FeatureTransformer<VariantArchitecture>& featureTransformer,
   AccumulatorCaches&                             cache) noexcept;
+template void AccumulatorStack::evaluate<GvnArchitecture256>(
+  const Position&                               pos,
+  const FeatureTransformer<GvnArchitecture256>& featureTransformer,
+  AccumulatorCaches&                            cache) noexcept;
+template void AccumulatorStack::evaluate<GvnArchitecture512>(
+  const Position&                               pos,
+  const FeatureTransformer<GvnArchitecture512>& featureTransformer,
+  AccumulatorCaches&                            cache) noexcept;
 #ifdef LARGEBOARDS
 template void AccumulatorStack::evaluate<ShogiArchitecture256>(
   const Position&                                 pos,

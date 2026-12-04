@@ -82,6 +82,12 @@ static std::unique_ptr<NetworkBase> create_network(std::uint32_t version, std::u
     if (version == VariantArchitecture::Version && hash == NetworkImpl<VariantArchitecture>::hash)
         return std::make_unique<NetworkImpl<VariantArchitecture>>();
 
+    if (version == GvnArchitecture256::Version && hash == NetworkImpl<GvnArchitecture256>::hash)
+        return std::make_unique<NetworkImpl<GvnArchitecture256>>();
+
+    if (version == GvnArchitecture512::Version && hash == NetworkImpl<GvnArchitecture512>::hash)
+        return std::make_unique<NetworkImpl<GvnArchitecture512>>();
+
 #ifdef LARGEBOARDS
     if (version == ShogiArchitecture256::Version && hash == NetworkImpl<ShogiArchitecture256>::hash)
         return std::make_unique<NetworkImpl<ShogiArchitecture256>>();
@@ -106,7 +112,9 @@ std::unique_ptr<NetworkBase> NetworkImpl<Arch>::clone() const {
 // The layer stack is selected by the piece count relative to the variant
 template<typename Arch>
 std::size_t NetworkImpl<Arch>::bucket(const Position& pos) const {
-    if constexpr (Arch::LayerStacks == 1)
+    if constexpr (Arch::Generic)
+        return std::size_t(Arch::FeatureSet::bucket(pos, featureTransformer.layout()));
+    else if constexpr (Arch::LayerStacks == 1)
         return 0;
     else
         return std::min((pos.count<ALL_PIECES>() - 1) * 8 / var->nnueMaxPieces, 7);
@@ -217,17 +225,34 @@ bool NetworkImpl<Arch>::read_parameters(std::istream&  stream,
     constexpr std::size_t bytesPerDimension =
       HalfDimensions * sizeof(WeightType) + Arch::PSQTBuckets * sizeof(PSQTWeightType);
 
-    if (size < headerSize + fixedBytes || (size - headerSize - fixedBytes) % bytesPerDimension)
-        return false;
+    if constexpr (Arch::Generic)
+    {
+        // The network describes its feature layout after the header
+        auto layout = Arch::FeatureSet::Layout::read(stream, v);
+        if (!layout
+            || size
+                 != headerSize + layout->serialized_size() + fixedBytes
+                      + std::size_t(layout->dimensions) * bytesPerDimension)
+            return false;
 
-    const auto* layout =
-      Arch::FeatureSet::find_layout(v, (size - headerSize - fixedBytes) / bytesPerDimension);
+        featureTransformer.set_layout(layout.get());
+        layoutOwner = layout;
+    }
+    else
+    {
+        if (size < headerSize + fixedBytes || (size - headerSize - fixedBytes) % bytesPerDimension)
+            return false;
 
-    if (!layout)
-        return false;
+        const auto* layout =
+          Arch::FeatureSet::find_layout(v, (size - headerSize - fixedBytes) / bytesPerDimension);
+
+        if (!layout)
+            return false;
+
+        featureTransformer.set_layout(layout);
+    }
 
     var = v;
-    featureTransformer.set_layout(layout);
 
     if (!Detail::read_parameters(stream, featureTransformer))
         return false;
@@ -240,6 +265,9 @@ bool NetworkImpl<Arch>::read_parameters(std::istream&  stream,
 // Write network parameters
 template<typename Arch>
 bool NetworkImpl<Arch>::write_parameters(std::ostream& stream) const {
+    if constexpr (Arch::Generic)
+        if (!featureTransformer.layout().write(stream))
+            return false;
     if (!Detail::write_parameters(stream, featureTransformer))
         return false;
     for (std::size_t i = 0; i < Arch::LayerStacks; ++i)
@@ -249,6 +277,8 @@ bool NetworkImpl<Arch>::write_parameters(std::ostream& stream) const {
 }
 
 template class NetworkImpl<VariantArchitecture>;
+template class NetworkImpl<GvnArchitecture256>;
+template class NetworkImpl<GvnArchitecture512>;
 #ifdef LARGEBOARDS
 template class NetworkImpl<ShogiArchitecture256>;
 template class NetworkImpl<ShogiArchitecture768>;

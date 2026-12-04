@@ -23,6 +23,7 @@
 
 #include "nnue_common.h"
 
+#include "features/generic_variant.h"
 #include "features/half_ka_v2_variants.h"
 #include "features/half_kp_shogi.h"
 
@@ -120,7 +121,34 @@ struct VariantArchitecture {
     // The output is scaled like the networks of Stockfish
     static constexpr bool StockfishScaling = true;
     static constexpr int  OutputScale      = NNUE::OutputScale;
+
+    // The feature layout is derived from the network size
+    static constexpr bool Generic = false;
 };
+
+// The architecture of the generic variant networks (GVN): the network file
+// describes its feature blocks and options, L1x2-16-32-1 with 8 layer stacks
+// and PSQT buckets, selected by a bucket function of the network.
+template<IndexType L1>
+struct GvnArchitecture {
+    using FeatureSet = Features::GenericVariant;
+
+    static constexpr IndexType     TransformedFeatureDimensions = L1;
+    static constexpr IndexType     PSQTBuckets                  = 8;
+    static constexpr IndexType     LayerStacks                  = 8;
+    static constexpr std::uint32_t Version                      = 0x7AF32F30u;
+
+    using LayerStackType = LayerStack<TransformedFeatureDimensions * 2, 16, 32>;
+
+    static constexpr bool StockfishScaling = true;
+    static constexpr int  OutputScale      = NNUE::OutputScale;
+
+    // The network file stores the feature layout
+    static constexpr bool Generic = true;
+};
+
+using GvnArchitecture256 = GvnArchitecture<256>;
+using GvnArchitecture512 = GvnArchitecture<512>;
 
 #ifdef LARGEBOARDS
 
@@ -140,6 +168,8 @@ struct ShogiArchitecture {
 
     static constexpr bool StockfishScaling = false;
     static constexpr int  OutputScale      = Scale;
+
+    static constexpr bool Generic = false;
 };
 
 // The standard architecture, e.g. Suisho5 (FV_SCALE 24), Hao and Li (20)
