@@ -1,0 +1,29 @@
+#!/bin/bash
+# Tests of the trainer library. Run from src/ after building it, e.g. with
+#   make trainer-lib ARCH=x86-64-avx2 largeboards=yes
+# Usage: ../tests/trainer_lib.sh [library] [variants...]
+
+error() {
+  echo "trainer library test failed on line $1"
+  exit 1
+}
+trap 'error ${LINENO}' ERR
+
+LIB=$(realpath "${1:-libfsf_trainer.so}")
+shift
+VARIANTS=${@:-chess crazyhouse loop chessgi seirawan shouse placement cfour 3check makruk atomic duck xiangqi shogi capablanca grand ataxx flipello modern racingkings}
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+g++ -std=c++17 -O2 -Itrainer ../tests/trainer/driver.cpp "$LIB" -Wl,-rpath,"$(dirname "$LIB")" -o "$TMP/driver"
+
+echo "trainer library testing started"
+
+# Broken and invalid training data must be rejected without crashing
+python3 ../tests/trainer/mkfsf.py "$TMP"
+for f in "$TMP"/*.fsf; do
+  variant=$(basename "$f" .fsf | sed -n 's/.*_//p')
+  "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 2 8 > /dev/null 2>&1
+done
+
+echo "trainer library testing OK"

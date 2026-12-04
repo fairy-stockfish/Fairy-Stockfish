@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -38,6 +39,7 @@
 #include <thread>
 #include <vector>
 
+#include "../apiutil.h"
 #include "../bitboard.h"
 #include "../evaluate.h"
 #include "../movegen.h"
@@ -185,10 +187,60 @@ FeatureSet make_feature_set(const std::string& name) {
     return fs;
 }
 
-// Features of a position for one perspective, including the virtual ones
-int fill_features(const FeatureSet& fs, const Position& pos, Color perspective, int* out) {
+// Whether the features of a position fit the feature set. Positions of training
+// data can be anything, e.g. with more pieces in hand than the network can encode.
+bool fits(const FeatureSet& fs, const Position& pos) {
+    const GvnLayout& l = *fs.layout;
+    // The engine does not use the network where it is not applicable, e.g. during setup phases
+    if (!pos.nnue_applicable() || !GenericVariant::applicable(pos, l))
+        return false;
+    if (pos.nnue_use_pockets())
+    {
+        const int pocketDepth = 2 * (l.variant->maxFile + 1);
+        int       inHand      = 0;
+        for (Color c : {WHITE, BLACK})
+            for (PieceSet ps = pos.piece_types(); ps;)
+            {
+                int n = pos.count_in_hand(c, pop_lsb(ps));
+                if (n > pocketDepth)
+                    return false;
+                inHand += std::max(n, 0);
+            }
+        if (inHand > l.variant->nnueMaxPieces)
+            return false;
+    }
+    return true;
+}
+
+// The number of pieces in the pockets of a FEN. Position::set() expects
+// less than SQUARE_NB pieces of a type in hand, which FEN validation does not check.
+int pocket_size(const std::string& fen, const Variant* v) {
+    const std::string board = fen.substr(0, fen.find(' '));
+    std::size_t       start = board.find('[');
+    if (start == std::string::npos && std::count(board.begin(), board.end(), '/') > v->maxRank)
+        start = board.rfind('/');
+    if (start == std::string::npos)
+        return 0;
+    return int(std::count_if(board.begin() + start, board.end(),
+                             [](char c) { return std::isalpha(static_cast<unsigned char>(c)); }));
+}
+
+// The position of a FEN, if it is valid for the variant and fits the feature set
+bool set_position(const FeatureSet& fs, Position& pos, StateInfo& st, const std::string& fen) {
+    if (pocket_size(fen, gVariant) > std::min(gVariant->nnueMaxPieces, SQUARE_NB - 1)
+        || FEN::validate_fen(fen, gVariant, gVariant->chess960) != FEN::FEN_OK)
+        return false;
+    pos.set(gVariant, fen, gVariant->chess960, &st, nullptr);
+    return fits(fs, pos);
+}
+
+// Features of a position for one perspective, including the virtual ones.
+// Returns -1 if there are more than max.
+int fill_features(const FeatureSet& fs, const Position& pos, Color perspective, int* out, int max) {
     FeatureIndexList active;
     GenericVariant::append_active_indices(pos, *fs.layout, perspective, active);
+    if (int(active.size()) * (1 + fs.maxFactors) > max)
+        return -1;
     int n = 0;
     for (auto idx : active)
     {
@@ -234,15 +286,16 @@ struct OwnedBatch: SparseBatch {
 
     // Adds a position. Returns false if it does not fit the network.
     bool add(const FeatureSet& fs, const Position& pos, const Training::Record& r) {
-        if (!GenericVariant::applicable(pos, *fs.layout))
+        if (!fits(fs, pos) || r.result < -1 || r.result > 1)
             return false;
         const std::size_t offset = std::size_t(size) * max_active_features;
-        int               nw     = fill_features(fs, pos, WHITE, white + offset);
-        int               nb     = fill_features(fs, pos, BLACK, black + offset);
-        if (nw > max_active_features || nb > max_active_features)
+        int               nw = fill_features(fs, pos, WHITE, white + offset, max_active_features);
+        int               nb = fill_features(fs, pos, BLACK, black + offset, max_active_features);
+        if (nw < 0 || nb < 0)
         {
-            std::cerr << "Too many active features in " << r.fen << std::endl;
-            std::abort();
+            std::fill_n(white + offset, max_active_features, -1);
+            std::fill_n(black + offset, max_active_features, -1);
+            return false;
         }
         std::fill_n(white_values + offset, nw, 1.0f);
         std::fill_n(black_values + offset, nb, 1.0f);
@@ -371,7 +424,8 @@ class BatchStream {
             auto* batch = new OwnedBatch(fs, int(records.size()));
             for (const auto& r : records)
             {
-                pos.set(gVariant, r.fen, gVariant->chess960, &st, nullptr);
+                if (!set_position(fs, pos, st, r.fen))
+                    continue;
                 if (filtered)
                 {
                     if (pos.checkers())
@@ -527,11 +581,12 @@ FSF_EXPORT bool fsf_position_features(const char* featureSet,
         return false;
     Position  pos;
     StateInfo st;
-    pos.set(gVariant, fen, gVariant->chess960, &st, nullptr);
-    if (!GenericVariant::applicable(pos, *fs.layout))
+    if (!set_position(fs, pos, st, fen))
         return false;
-    *numWhite    = fill_features(fs, pos, WHITE, white);
-    *numBlack    = fill_features(fs, pos, BLACK, black);
+    *numWhite = fill_features(fs, pos, WHITE, white, fs.maxActive);
+    *numBlack = fill_features(fs, pos, BLACK, black, fs.maxActive);
+    if (*numWhite < 0 || *numBlack < 0)
+        return false;
     *bucket      = GenericVariant::bucket(pos, *fs.layout);
     *whiteToMove = pos.side_to_move() == WHITE;
     return true;
