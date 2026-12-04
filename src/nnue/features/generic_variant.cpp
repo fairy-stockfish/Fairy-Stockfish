@@ -642,10 +642,15 @@ void GenericVariant::append_changed_indices(const Position& pos,
 
 std::vector<int> GenericVariant::initial_psqt(const Layout& layout, const Value* pieceValues) {
     std::vector<int> values(layout.dimensions, 0);
-    const Variant*   v            = layout.variant;
-    const int        pocketDepth  = v->nnueUsePockets ? 2 * (v->maxFile + 1) : 0;
-    const int        kingBuckets  = std::max(layout.pieces->kingSquares, 1);
-    const int        pieceIndices = layout.pieces->pieceIndices;
+    const Variant*   v = layout.variant;
+
+    // Material is no good guess where stones are flipped or only added (e.g. ataxx,
+    // flipello, connect games): with growing stone counts the initial output saturates.
+    if (!pieceValues || v->flipEnclosedPieces || v->connectN)
+        return values;
+    const int pocketDepth  = v->nnueUsePockets ? 2 * (v->maxFile + 1) : 0;
+    const int kingBuckets  = std::max(layout.pieces->kingSquares, 1);
+    const int pieceIndices = layout.pieces->pieceIndices;
 
     for (Color p : {WHITE, BLACK})
         for (int kb = 0; kb < kingBuckets; ++kb)
