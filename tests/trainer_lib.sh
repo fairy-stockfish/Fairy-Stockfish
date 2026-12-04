@@ -1,5 +1,6 @@
 #!/bin/bash
-# Tests of the trainer library. Run from src/ after building it, e.g. with
+# Tests of the trainer library. Run from src/ after building it (also with
+# sanitize="address undefined" or sanitize=thread), e.g. with
 #   make trainer-lib ARCH=x86-64-avx2 largeboards=yes
 # Usage: ../tests/trainer_lib.sh [library] [variants...]
 
@@ -23,7 +24,7 @@ echo "trainer library testing started"
 python3 ../tests/trainer/mkfsf.py "$TMP"
 for f in "$TMP"/*.fsf; do
   variant=$(basename "$f" .fsf | sed -n 's/.*_//p')
-  "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 2 8 > /dev/null 2>&1
+  "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 4 8 > /dev/null 2>&1
 done
 
 # Incremental updates, refreshes and FENs of the training data must agree
