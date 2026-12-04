@@ -1,7 +1,8 @@
 #!/bin/bash
-# Tests of the trainer library. Run from src/ after building it (also with
-# sanitize="address undefined" or sanitize=thread), e.g. with
+# Tests of the trainer library. Run from src/ after building it, e.g. with
 #   make trainer-lib ARCH=x86-64-avx2 largeboards=yes
+# For a library built with sanitizers, pass the same ones for the test driver,
+# e.g. SANITIZE="-fsanitize=thread" for sanitize=thread.
 # Usage: ../tests/trainer_lib.sh [library] [variants...]
 
 error() {
@@ -16,7 +17,7 @@ VARIANTS=${@:-chess crazyhouse loop chessgi seirawan shouse placement cfour 3che
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-g++ -std=c++17 -O2 -Itrainer ../tests/trainer/driver.cpp "$LIB" -Wl,-rpath,"$(dirname "$LIB")" -o "$TMP/driver"
+g++ -std=c++17 -O2 $SANITIZE -Itrainer ../tests/trainer/driver.cpp "$LIB" -Wl,-rpath,"$(dirname "$LIB")" -o "$TMP/driver"
 
 echo "trainer library testing started"
 
