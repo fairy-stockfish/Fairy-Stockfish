@@ -51,6 +51,7 @@ namespace Stockfish::Training {
 
 constexpr char          Magic[8]      = {'F', 'S', 'F', 'T', 'R', 'A', 'I', 'N'};
 constexpr std::uint32_t FormatVersion = 2;
+constexpr std::uint32_t MaxHeaderSize = 1 << 20;  // Sanity limit for reading
 
 enum RecordFlags : std::uint8_t {
     FLAG_NONE  = 0,
@@ -155,7 +156,7 @@ class Reader {
         std::uint32_t version, size;
         if (!stream.read(magic, sizeof(magic)) || std::memcmp(magic, Magic, sizeof(Magic))
             || !Detail::read_le(stream, version) || version != FormatVersion
-            || !Detail::read_le(stream, size))
+            || !Detail::read_le(stream, size) || size > MaxHeaderSize)
             return valid = false;
         std::string text(size, '\0');
         if (size && !stream.read(&text[0], size))
