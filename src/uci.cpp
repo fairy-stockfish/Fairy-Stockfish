@@ -85,9 +85,13 @@ void UCIEngine::position(istringstream& is) {
 
 static void setoption(istringstream& is) {
 
-    // Options must not be modified while a search is reading them
+    // Options must not be modified while a search is reading them. Stop the search
+    // first, since a non-conforming GUI may send setoption during an infinite search.
     if (mainEngine)
+    {
+        mainEngine->stop();
         mainEngine->wait_for_search_finished();
+    }
 
     string token, name, value;
 
