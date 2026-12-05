@@ -23,12 +23,19 @@ echo "trainer library testing started"
 
 # Broken and invalid training data must be rejected without crashing
 python3 ../tests/trainer/mkfsf.py "$TMP"
-for f in "$TMP"/*.fsf; do
+for f in "$TMP"/*.fsf "$TMP"/*.fsf.gz; do
   variant=$(basename "$f" .fsf | sed -n 's/.*_//p')
   "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 4 8 > /dev/null 2>&1
   # A cyclic stream must end even if no position can be used
   timeout 120 "$TMP/driver" stream "" "${variant:-chess}" GVN "$f" 4 8 cyclic > /dev/null 2>&1 \
     || [ $? -ne 124 ] || { echo "cyclic stream of $(basename "$f") does not end"; exit 1; }
+done
+
+# Compressed data must give the same positions as uncompressed data
+expected=$("$TMP/driver" stream "" chess GVN "$TMP/good.fsf" 4 8 2> /dev/null | sed 's/.*: //')
+for f in goodgz.fsf goodgzmulti.fsf.gz goodgzstored.fsf.gz; do
+  result=$("$TMP/driver" stream "" chess GVN "$TMP/$f" 4 8 2> /dev/null | sed 's/.*: //')
+  [ "$result" = "$expected" ] || { echo "$f: $result instead of $expected"; exit 1; }
 done
 
 # Incremental updates, refreshes and FENs of the training data must agree

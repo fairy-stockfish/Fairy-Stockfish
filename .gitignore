@@ -45,3 +45,6 @@ src/*.txt
 # IDEs
 .vscode
 .idea
+# Trainer library (make trainer-lib)
+libfsf_trainer.dll
+libfsf_trainer.dylib

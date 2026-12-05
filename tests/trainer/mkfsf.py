@@ -64,3 +64,18 @@ write('pockets_crazyhouse.fsf', header('crazyhouse') + b''.join(record(f) for f 
 # Only positions that are discarded, which a cyclic stream must not read forever
 write('allskipped.fsf', header() + b''.join(record(f, flags=2) for f in good * 10))
 write('allbad.fsf', header() + b''.join(record(f) for f in bad[:5] * 10))
+
+# Compressed data: the same records as good.fsf, also in several gzip members,
+# and broken compressed files that must be rejected without crashing
+import gzip
+write('goodgz.fsf', gzip.compress(base, 6))
+write('goodgzmulti.fsf.gz', gzip.compress(base[:1000], 1) + gzip.compress(base[1000:], 9) + gzip.compress(b'', 6))
+write('goodgzstored.fsf.gz', gzip.compress(base, 0))
+gz = gzip.compress(base, 9)
+for i in range(30):
+    write('gztrunc%02d.fsf' % i, gz[:random.randint(0, len(gz))])
+for i in range(30):
+    b = bytearray(gz)
+    for _ in range(random.randint(1, 20)):
+        b[random.randrange(len(b))] = random.randrange(256)
+    write('gzflip%02d.fsf' % i, bytes(b))
