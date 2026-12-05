@@ -62,8 +62,13 @@ endif
 ### Executable name
 ifeq ($(target_windows),yes)
 	EXE = stockfish.exe
+	TRAINER_LIB = libfsf_trainer.dll
 else
 	EXE = stockfish
+	TRAINER_LIB = libfsf_trainer.so
+endif
+ifeq ($(KERNEL),Darwin)
+	TRAINER_LIB = libfsf_trainer.dylib
 endif
 
 ### Installation dir definitions
@@ -1052,7 +1057,7 @@ endif
 
 # Shared library for the NNUE trainer (variant-nnue-pytorch)
 trainer-lib: config-sanity
-	$(CXX) $(CXXFLAGS) -fPIC -shared -fvisibility=hidden -o libfsf_trainer.so \
+	$(CXX) $(CXXFLAGS) -fPIC -shared -fvisibility=hidden -o $(TRAINER_LIB) \
 		$(filter-out main.cpp,$(SRCS)) trainer/trainer_lib.cpp $(LDFLAGS)
 
 build: $(load_net) config-sanity

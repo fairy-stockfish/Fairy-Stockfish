@@ -21,8 +21,11 @@
 // The format stores positions as FEN strings, so that it encodes the whole game
 // state of every variant (walls, check counts, promoted pieces, gates, pockets,
 // and anything the FEN of a variant learns to express in the future) without
-// knowing about the rules. It depends only on the C++ standard library, so that
-// data generators can include it as is.
+// knowing about the rules. Together with gzip_reader.h it depends only on the C++
+// standard library, so that data generators can include it as is.
+//
+// Files may be compressed with gzip (e.g. gzip, 7-Zip or Python's gzip module),
+// which the reader detects by the content, whatever the file name.
 //
 // File layout (all integers little endian):
 //   char[8]  magic "FSFTRAIN"
@@ -44,8 +47,11 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
+
+#include "gzip_reader.h"
 
 namespace Stockfish::Training {
 
@@ -148,10 +154,23 @@ class Reader {
     explicit Reader(const std::string& filename) { open(filename); }
 
     bool open(const std::string& filename) {
-        stream.close();
-        stream.clear();
+        gzip.reset();
+        file.close();
+        file.clear();
         header.clear();
-        stream.open(filename, std::ios::binary);
+        file.open(filename, std::ios::binary);
+        unsigned char first[2] = {};
+        file.read(reinterpret_cast<char*>(first), 2);
+        file.clear();
+        file.seekg(0);
+        if (GzipStreamBuf::is_gzip(first))
+        {
+            gzip = std::make_unique<GzipStreamBuf>(file);
+            stream.rdbuf(gzip.get());
+        }
+        else
+            stream.rdbuf(file.rdbuf());
+        stream.clear();
         char          magic[8];
         std::uint32_t version, size;
         if (!stream.read(magic, sizeof(magic)) || std::memcmp(magic, Magic, sizeof(Magic))
@@ -168,7 +187,6 @@ class Reader {
             if (eq != std::string::npos)
                 header[line.substr(0, eq)] = line.substr(eq + 1);
         }
-        dataStart    = stream.tellg();
         return valid = true;
     }
 
@@ -189,20 +207,15 @@ class Reader {
         return !moveLen || bool(stream.read(&r.move[0], moveLen));
     }
 
-    // Starts reading again from the first record
-    void rewind() {
-        stream.clear();
-        stream.seekg(dataStart);
-    }
-
     bool          is_valid() const { return valid; }
     const Header& get_header() const { return header; }
 
    private:
-    std::ifstream  stream;
-    Header         header;
-    std::streampos dataStart;
-    bool           valid = false;
+    std::ifstream                  file;
+    std::unique_ptr<GzipStreamBuf> gzip;
+    std::istream                   stream{nullptr};
+    Header                         header;
+    bool                           valid = false;
 };
 
 }  // namespace Stockfish::Training
