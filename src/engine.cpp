@@ -156,6 +156,15 @@ bool Engine::set_numa_config_from_option(const std::string& o) {
         auto parsed = NumaConfig::from_string(o);
         if (!parsed.has_value())
             return false;
+
+        // A thread cannot be bound to a node without any existing processor, and
+        // the binding code terminates the engine without a message in that case.
+        const NumaConfig hardware = NumaConfig::from_system(DefaultNumaPolicy, false);
+        for (const auto& cpus : parsed->nodes)
+            if (std::none_of(cpus.begin(), cpus.end(),
+                             [&](CpuIndex c) { return hardware.is_cpu_assigned(c); }))
+                return false;
+
         numaContext.set_numa_config(std::move(*parsed));
     }
 
