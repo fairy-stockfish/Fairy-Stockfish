@@ -857,7 +857,9 @@ bool Search::Worker::iterative_deepening() {
             const auto bestScore = rootMoves[0].score;
             std::swap(rootMoves[0], *std::find(rootMoves.begin(), rootMoves.end(), pick));
             // A mated score of a weaker line is only a lower bound of the mate distance
-            if (is_loss(rootMoves[0].score) && rootMoves[0].score < bestScore)
+            // (a line capped after an aborted search is already flagged as an upper bound)
+            if (is_loss(rootMoves[0].score) && rootMoves[0].score < bestScore
+                && !rootMoves[0].inexactUpper)
                 rootMoves[0].inexactLower = true;
             // Print the PV of the move that is played
             uciPvSent = false;
