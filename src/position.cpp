@@ -2908,8 +2908,10 @@ bool Position::see_ge(Move m, Value threshold) const {
 bool Position::is_optional_game_end(Value& result, int ply, int countStarted) const {
 
     // n-move rule
+    // Do not let its draw override checkmate or a decisive stalemate.
     if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1)
-        && (!checkers() || MoveList<LEGAL>(*this).size()))
+        && ((!checkers() && stalemate_value() == VALUE_DRAW)
+            || MoveList<LEGAL>(*this).size()))
     {
         int offset = 0;
         if (var->chasingRule == AXF_CHASING && st->pliesFromNull >= 20)
