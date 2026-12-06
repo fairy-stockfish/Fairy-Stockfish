@@ -568,6 +568,12 @@ void UCIEngine::loop() {
         else if (token == "uci" || token == "usi" || token == "ucci" || token == "xboard"
                  || token == "ucicyclone")
         {
+            // Changing the default variant reloads the networks, which waits for the
+            // search to finish. Stop it first as for setoption, since a protocol
+            // command during an infinite search or pondering blocked the engine for good.
+            engine->stop();
+            engine->wait_for_search_finished();
+
             CurrentProtocol       = token == "uci"
                                     ? (CurrentProtocol == UCI_CYCLONE ? UCI_CYCLONE : UCI_GENERAL)
                                   : token == "ucicyclone" ? UCI_CYCLONE
