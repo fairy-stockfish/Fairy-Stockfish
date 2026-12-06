@@ -850,9 +850,19 @@ bool Search::Worker::iterative_deepening() {
 
     // If the skill level is enabled, swap the best PV line with the sub-optimal one
     if (skill.enabled())
-        std::swap(rootMoves[0],
-                  *std::find(rootMoves.begin(), rootMoves.end(),
-                             skill.best ? skill.best : skill.pick_best(rootMoves, multiPV)));
+    {
+        Move pick = skill.best ? skill.best : skill.pick_best(rootMoves, multiPV);
+        if (pick != rootMoves[0].pv[0])
+        {
+            const auto bestScore = rootMoves[0].score;
+            std::swap(rootMoves[0], *std::find(rootMoves.begin(), rootMoves.end(), pick));
+            // A mated score of a weaker line is only a lower bound of the mate distance
+            if (is_loss(rootMoves[0].score) && rootMoves[0].score < bestScore)
+                rootMoves[0].inexactLower = true;
+            // Print the PV of the move that is played
+            uciPvSent = false;
+        }
+    }
 
     return uciPvSent;
 }
