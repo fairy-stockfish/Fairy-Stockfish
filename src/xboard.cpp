@@ -64,6 +64,15 @@ void StateMachine::go(Search::LimitsType searchLimits, bool ponder) {
 
 void StateMachine::ponder() {
 
+    // In two-board variants the expected reply can be a virtual drop, i.e. the
+    // drop of a piece that the opponent does not hold (yet). It can not be
+    // played on the board, so do not ponder on it.
+    if (pos.virtual_drop(ponderMove))
+    {
+        ponderMove = MOVE_NONE;
+        return;
+    }
+
     sync_cout << "Hint: " << UCI::move(pos, ponderMove) << sync_endl;
     ponderHighlight = highlight(UCI::square(pos, from_sq(ponderMove)));
     do_move(ponderMove);
