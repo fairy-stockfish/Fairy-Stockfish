@@ -418,7 +418,19 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             Options["Hash"] = token;
     }
     else if (token == "hard" || token == "easy")
+    {
+        // The search reads the option, so stop it before changing it,
+        // and restart it afterwards (as for the option command)
+        bool thinking     = stop();
         Options["Ponder"] = token == "hard";
+        if (Options["UCI_AnalyseMode"])
+            go(analysisLimits);
+        else if (thinking)
+        {
+            moveAfterSearch = true;
+            go(limits);
+        }
+    }
     else if (token == "option")
     {
         std::string name, value;
