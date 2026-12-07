@@ -130,6 +130,10 @@ void StateMachine::setboard(std::string fen) {
         fen = variants.find(Options["UCI_Variant"])->second->startFen;
 
     states = StateListPtr(new std::deque<StateInfo>(1));  // Drop old and create a new one
+    // Also drop the states that the last search still holds. Otherwise the
+    // next do_move() would take them back and free the new ones, to which
+    // the position points.
+    Threads.setupStates.reset();
     moveList.clear();
     // The protocol position is not bound to a thread, since the threads are
     // recreated whenever the number of threads changes
