@@ -36,7 +36,7 @@ jobs:
               run_expensive_tests: true,
               run_32bit_tests: true,
               run_64bit_tests: true,
-              shell: 'bash {0}'
+              shell: 'bash -e {0}'
             }
           - {
               name: "Ubuntu 24.04 Clang",
@@ -45,7 +45,7 @@ jobs:
               comp: clang,
               run_32bit_tests: true,
               run_64bit_tests: true,
-              shell: 'bash {0}'
+              shell: 'bash -e {0}'
             }
           - {
               name: "Windows 2022 Mingw-w64 GCC x86_64",

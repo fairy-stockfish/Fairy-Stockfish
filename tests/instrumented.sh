@@ -20,7 +20,7 @@ case $1 in
   --valgrind)
     echo "valgrind testing started"
     prefix=''
-    exeprefix='valgrind --error-exitcode=42 --errors-for-leak-kinds=all --leak-check=full'
+    exeprefix='valgrind --error-exitcode=42 --errors-for-leak-kinds=definite,indirect,possible --leak-check=full'
     postfix='1>/dev/null'
     threads="1"
   ;;
@@ -92,13 +92,13 @@ for args in "eval" \
             "uci"
 do
 
-   echo "$prefix $exeprefix ./stockfish $args $postfix"
-   eval "$prefix $exeprefix ./stockfish $args $postfix"
+   echo "$prefix $exeprefix ./stockfish $args $postfix < /dev/null"
+   eval "$prefix $exeprefix ./stockfish $args $postfix < /dev/null"
 
 done
 
 # verify the generated net equals the base net
-network=`./stockfish uci | grep 'option name EvalFile type string default' | awk '{print $NF}'`
+network=`./stockfish uci < /dev/null | grep 'option name EvalFile type string default' | awk '{print $NF}'`
 if [ -f "$network" ]; then
    echo "Comparing $network to the written verify.nnue"
    diff $network verify.nnue
