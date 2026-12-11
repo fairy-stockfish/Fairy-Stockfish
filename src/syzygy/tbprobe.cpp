@@ -2571,6 +2571,13 @@ Config Tablebases::rank_root_moves(const OptionsMap&            options,
 
     if (config.cardinality >= popcount(pos.pieces()) && !pos.can_castle(ANY_CASTLING))
     {
+        // Use DTZ to rank the moves if it equals DTM (chess tables: pawnless and
+        // three pieces, or four pieces without queens and rooks)
+        int men = popcount(pos.pieces());
+        rankDTZ = rankDTZ
+               || (TBVar == &TBChess && !pos.count<PAWN>()
+                   && (men == 3 || (men == 4 && !pos.pieces(QUEEN, ROOK))));
+
         // Rank moves using DTZ tables, bail out if time_abort flags zeitnot
         config.rootInTB =
           root_probe(pos, rootMoves, options["Syzygy50MoveRule"], rankDTZ, time_abort);
