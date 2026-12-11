@@ -97,7 +97,9 @@ static void setoption(istringstream& is) {
 
     is >> token;  // Consume the "name" token
 
-    if (CurrentProtocol == UCCI)
+    // UCCI omits "name" and "value", but accept the UCI syntax as well,
+    // which is also used internally by bench and speedtest
+    if (CurrentProtocol == UCCI && token != "name")
         name = token;
     else
         // Read option name (can contain spaces)
