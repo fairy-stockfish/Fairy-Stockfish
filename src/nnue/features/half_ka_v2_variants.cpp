@@ -107,17 +107,19 @@ void HalfKAv2Variants::append_changed_indices(const NnueLayout& layout,
                                               IndexList&        added,
                                               const Position&   pos) {
     Square oriented_ksq = orient(perspective, ksq, pos);
+    // Pieces in hand are only features if the variant uses pockets
+    const bool pockets = pos.nnue_use_pockets();
     for (int i = 0; i < dp.dirty_num; ++i)
     {
         Piece pc = dp.piece[i];
         if (dp.from[i] != SQ_NONE)
             removed.push_back(make_index(layout, perspective, dp.from[i], pc, oriented_ksq, pos));
-        else if (dp.handPiece[i] != NO_PIECE)
+        else if (pockets && dp.handPiece[i] != NO_PIECE)
             removed.push_back(make_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i],
                                          oriented_ksq, pos));
         if (dp.to[i] != SQ_NONE)
             added.push_back(make_index(layout, perspective, dp.to[i], pc, oriented_ksq, pos));
-        else if (dp.handPiece[i] != NO_PIECE)
+        else if (pockets && dp.handPiece[i] != NO_PIECE)
             added.push_back(make_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i],
                                        oriented_ksq, pos));
     }
@@ -173,8 +175,17 @@ bool HalfKAv2Variants::requires_refresh(const NnueLayout& layout,
                                         const DirtyPiece& dp,
                                         Color             perspective,
                                         const Position&   pos) {
-    return (layout.king && dp.piece[0] == make_piece(perspective, layout.king))
-        || pos.flip_enclosed_pieces();
+    if (pos.flip_enclosed_pieces())
+        return true;
+
+    // Any change of the own king requires a refresh, also if it is not
+    // the moved piece (e.g. one of several kings captured or blasted)
+    if (layout.king)
+        for (int i = 0; i < dp.dirty_num; ++i)
+            if (dp.piece[i] == make_piece(perspective, layout.king))
+                return true;
+
+    return false;
 }
 
 }  // namespace Stockfish::Eval::NNUE::Features
