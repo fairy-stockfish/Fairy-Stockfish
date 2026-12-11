@@ -20,6 +20,8 @@
 
 #include "half_ka_v2_variants.h"
 
+#include <algorithm>
+
 #include "../../position.h"
 
 namespace Stockfish::Eval::NNUE::Features {
@@ -62,6 +64,11 @@ inline IndexType HalfKAv2Variants::make_index(const NnueLayout& layout,
                      + layout.kingSquareIndex[ksq]);
 }
 
+// Number of feature slots per piece in hand, larger counts are not represented
+static int hand_slots(const Position& pos) {
+    return pos.nnue_use_pockets() ? 2 * (pos.max_file() + 1) : 0;
+}
+
 // The square of the king of the layout, if any
 Square HalfKAv2Variants::king_square(const Position& pos, const NnueLayout& layout, Color c) {
     return layout.king ? pos.square(c, layout.king) : SQ_NONE;
@@ -87,12 +94,13 @@ void HalfKAv2Variants::append_active_indices(const Position&   pos,
     }
 
     // Indices for pieces in hand
-    if (pos.nnue_use_pockets())
+    const int slots = hand_slots(pos);
+    if (slots)
         for (Color c : {WHITE, BLACK})
             for (PieceSet ps = pos.piece_types(); ps;)
             {
                 PieceType pt = pop_lsb(ps);
-                for (int i = 0; i < pos.count_in_hand(c, pt); i++)
+                for (int i = 0; i < std::min(pos.count_in_hand(c, pt), slots); i++)
                     active.push_back(
                       make_index(layout, perspective, i, make_piece(c, pt), oriented_ksq, pos));
             }
@@ -107,19 +115,20 @@ void HalfKAv2Variants::append_changed_indices(const NnueLayout& layout,
                                               IndexList&        added,
                                               const Position&   pos) {
     Square oriented_ksq = orient(perspective, ksq, pos);
-    // Pieces in hand are only features if the variant uses pockets
-    const bool pockets = pos.nnue_use_pockets();
+    // Pieces in hand are only features if the variant uses pockets,
+    // and only up to the number of slots per piece
+    const int slots = hand_slots(pos);
     for (int i = 0; i < dp.dirty_num; ++i)
     {
         Piece pc = dp.piece[i];
         if (dp.from[i] != SQ_NONE)
             removed.push_back(make_index(layout, perspective, dp.from[i], pc, oriented_ksq, pos));
-        else if (pockets && dp.handPiece[i] != NO_PIECE)
+        else if (dp.handPiece[i] != NO_PIECE && dp.handCount[i] >= 1 && dp.handCount[i] <= slots)
             removed.push_back(make_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i],
                                          oriented_ksq, pos));
         if (dp.to[i] != SQ_NONE)
             added.push_back(make_index(layout, perspective, dp.to[i], pc, oriented_ksq, pos));
-        else if (pockets && dp.handPiece[i] != NO_PIECE)
+        else if (dp.handPiece[i] != NO_PIECE && dp.handCount[i] >= 1 && dp.handCount[i] <= slots)
             added.push_back(make_index(layout, perspective, dp.handCount[i] - 1, dp.handPiece[i],
                                        oriented_ksq, pos));
     }
@@ -153,13 +162,14 @@ void HalfKAv2Variants::append_changed_indices(const Position&   pos,
     state.pieceBB = occupied;
 
     // Indices for pieces in hand
-    if (pos.nnue_use_pockets())
+    const int slots = hand_slots(pos);
+    if (slots)
         for (Color c : {WHITE, BLACK})
             for (PieceSet ps = pos.piece_types(); ps;)
             {
                 PieceType pt     = pop_lsb(ps);
                 int       before = state.handCount[c][pt];
-                int       after  = std::max(pos.count_in_hand(c, pt), 0);
+                int       after  = std::clamp(pos.count_in_hand(c, pt), 0, slots);
 
                 for (int i = after; i < before; i++)
                     removed.push_back(
