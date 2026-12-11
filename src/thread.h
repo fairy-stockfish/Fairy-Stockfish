@@ -118,14 +118,13 @@ class ThreadPool {
    public:
     ThreadPool() {}
 
+    // The pool is a global object, so this runs from exit(), possibly on a
+    // search thread (fatal errors) or in a forked child of the bindings, where
+    // the threads cannot be joined. destroy() at the end of main() joins them;
+    // whatever is left here is leaked, as on master.
     ~ThreadPool() {
-        // destroy any existing thread(s)
-        if (threads.size() > 0)
-        {
-            main_thread()->wait_for_search_finished();
-
-            threads.clear();
-        }
+        for (auto& th : threads)
+            (void) th.release();
     }
 
     ThreadPool(const ThreadPool&) = delete;
