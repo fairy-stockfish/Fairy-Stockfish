@@ -85,7 +85,8 @@ void TimeManagement::init(const Position&     pos,
             availableNodes = npmsec * limits.time[us];  // Time is in msec
 
         // Convert from milliseconds to nodes
-        limits.time[us] = TimePoint(availableNodes);
+        // Keep at least one node of time to stay in time managed mode
+        limits.time[us] = std::max(TimePoint(1), TimePoint(availableNodes));
         limits.inc[us] *= npmsec;
         limits.npmsec = npmsec;
         moveOverhead *= npmsec;
