@@ -1457,8 +1457,11 @@ moves_loop:  // When in check, search starts here
                 int   captHist = captureHistory[movedPiece][move.to_sq()][type_of(capturedPiece)];
 
                 // Futility pruning for captures
+                // (not for captures that can win by extinction)
                 if (!givesCheck && lmrDepth < 8 && !pos.blast_on_capture()
-                    && pos.walling_rule() != DUCK)
+                    && pos.walling_rule() != DUCK
+                    && !(pos.extinction_value() == -VALUE_MATE && capturedPiece
+                         && (pos.extinction_piece_types() & type_of(capturedPiece))))
                 {
                     Value futilityValue = ss->staticEval + 234 + 247 * lmrDepth
                                         + PieceValue[MG][capturedPiece] + 134 * captHist / 1024;
