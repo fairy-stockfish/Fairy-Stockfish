@@ -273,7 +273,8 @@ void UCIEngine::benchmark(std::istream& args) {
     engine->set_on_bestmove([](const auto&, const auto&) {});
     engine->set_on_verify_networks([](const auto&) {});
 
-    const std::string previousVariant = Options["UCI_Variant"];
+    const std::string previousVariant  = Options["UCI_Variant"];
+    const bool        previousChess960 = Options["UCI_Chess960"];
 
     BenchmarkSetup setup = setup_benchmark(args);
 
@@ -422,8 +423,15 @@ void UCIEngine::benchmark(std::istream& args) {
 
     // clang-format on
 
+    // Restore the variant and leave its start position, since the benchmark
+    // positions are chess positions
     ss = std::istringstream("name UCI_Variant value " + previousVariant);
     setoption(ss);
+    ss = std::istringstream(std::string("name UCI_Chess960 value ")
+                            + (previousChess960 ? "true" : "false"));
+    setoption(ss);
+    ss = std::istringstream("startpos");
+    position(ss);
 
     init_search_update_listeners();
 }
