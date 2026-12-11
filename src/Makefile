@@ -533,7 +533,10 @@ ifeq ($(COMP),mingw)
 			CXX=i686-w64-mingw32-c++-posix
 		endif
 	endif
-	CXXFLAGS += -pedantic -Wextra -Wshadow -Wmissing-declarations -fconstexpr-ops-limit=500000000
+	CXXFLAGS += -Wextra -Wshadow -Wmissing-declarations -fno-ipa-cp-clone -fconstexpr-ops-limit=500000000
+	ifeq ($(largeboards),no)
+		CXXFLAGS += -pedantic
+	endif
 endif
 
 ifeq ($(COMP),icx)
