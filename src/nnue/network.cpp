@@ -18,6 +18,7 @@
 
 #include "network.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -446,8 +447,23 @@ bool Network::read_header(std::istream&  stream,
     size         = read_little_endian<std::uint32_t>(stream);
     if (!stream)
         return false;
-    desc->resize(size);
-    stream.read(&(*desc)[0], size);
+
+    // Read the description in chunks, so that a file that is not a network
+    // does not allocate a huge string first
+    constexpr std::uint32_t Chunk = 4096;
+    char                    buf[Chunk];
+
+    desc->clear();
+    for (std::uint32_t remaining = size; remaining > 0;)
+    {
+        const std::uint32_t want = std::min(remaining, Chunk);
+        stream.read(buf, want);
+        const std::uint32_t got = std::uint32_t(stream.gcount());
+        desc->append(buf, got);
+        if (got != want)
+            return false;
+        remaining -= want;
+    }
     return !stream.fail();
 }
 
