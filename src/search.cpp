@@ -393,6 +393,10 @@ bool Search::Worker::iterative_deepening() {
 
     accumulatorStack.reset();
 
+    // Used by the lazy threshold of the classical evaluation. It must not depend
+    // on a previous search (SF 15.1 reset it at the start of every search).
+    lastBestValue = -VALUE_INFINITE;
+
     PVMoves pv;
 
     RootPVMoves lastBestMovePV;
