@@ -97,6 +97,23 @@ void Tune::Entry<int>::read_option() {
         value = int((*options)[name]);
 }
 
+// Scores of the classical evaluation are tuned as two options for the
+// middlegame and the endgame value
+template<>
+void Tune::Entry<Score>::init_option() {
+    make_option(options, "m" + name, mg_value(value), range);
+    make_option(options, "e" + name, eg_value(value), range);
+}
+
+template<>
+void Tune::Entry<Score>::read_option() {
+    if (options->count("m" + name))
+        value = make_score(int((*options)["m" + name]), eg_value(value));
+
+    if (options->count("e" + name))
+        value = make_score(mg_value(value), int((*options)["e" + name]));
+}
+
 // Instead of a variable here we have a PostUpdate function: just call it
 template<>
 void Tune::Entry<Tune::PostUpdate>::init_option() {}
