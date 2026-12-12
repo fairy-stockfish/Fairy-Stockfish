@@ -676,6 +676,10 @@ void UCIEngine::loop() {
 #ifdef LARGEBOARDS
             if (CurrentProtocol == UCI_GENERAL && Options["UCI_Variant"] == "chess")
             {
+                // Changing the default variant waits for the search to finish
+                engine->stop();
+                engine->wait_for_search_finished();
+
                 CurrentProtocol = UCI_CYCLONE;
                 Options["UCI_Variant"].set_default("xiangqi");
             }
