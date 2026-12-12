@@ -420,15 +420,19 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "hard" || token == "easy")
     {
         // The search reads the option, so stop it before changing it,
-        // and restart it afterwards (as for the option command)
-        bool thinking     = stop();
-        Options["Ponder"] = token == "hard";
-        if (Options["UCI_AnalyseMode"])
-            go(analysisLimits);
-        else if (thinking)
+        // and restart it afterwards (as for the option command). Nothing
+        // to do if it is unchanged, e.g. a repeated "hard" must not end pondering.
+        if (bool(Options["Ponder"]) != (token == "hard"))
         {
-            moveAfterSearch = true;
-            go(limits);
+            bool thinking     = stop();
+            Options["Ponder"] = std::string(token == "hard" ? "true" : "false");
+            if (Options["UCI_AnalyseMode"])
+                go(analysisLimits);
+            else if (thinking)
+            {
+                moveAfterSearch = true;
+                go(limits);
+            }
         }
     }
     else if (token == "option")
