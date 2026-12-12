@@ -94,6 +94,15 @@ static std::unique_ptr<NetworkBase> create_network(std::uint32_t version, std::u
     return nullptr;
 }
 
+// Returns whether a file version belongs to a supported network format
+static bool known_version(std::uint32_t version) {
+    return version == VariantArchitecture::Version
+#ifdef LARGEBOARDS
+        || version == ShogiArchitecture256::Version || version == ShogiArchitecture768::Version
+#endif
+      ;
+}
+
 }  // namespace Detail
 
 
@@ -445,7 +454,9 @@ bool Network::read_header(std::istream&  stream,
     *fileVersion = read_little_endian<std::uint32_t>(stream);
     *hashValue   = read_little_endian<std::uint32_t>(stream);
     size         = read_little_endian<std::uint32_t>(stream);
-    if (!stream)
+
+    // Files of other formats are rejected before the description is read
+    if (!stream || !Detail::known_version(*fileVersion))
         return false;
 
     // Read the description in chunks, so that a file that is not a network
