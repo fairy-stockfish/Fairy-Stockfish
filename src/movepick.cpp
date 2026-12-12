@@ -385,6 +385,8 @@ top:
                 partial_insertion_sort(cur, endCur, -3560 * depth);
             }
         }
+        else
+            endGenerated = endCaptures;  // No quiet moves, endGenerated is read below
 
         ++stage;
         [[fallthrough]];
