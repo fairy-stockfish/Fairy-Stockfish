@@ -44,16 +44,6 @@ case $1 in
     exeprefix=''
     postfix='2>&1 | grep -A50 "WARNING: ThreadSanitizer:"'
     threads="2"
-
-cat << EOF > tsan.supp
-
-race:Stockfish::TranspositionTable::probe
-race:Stockfish::TranspositionTable::hashfull
-
-EOF
-
-    export TSAN_OPTIONS="suppressions=./tsan.supp"
-
   ;;
   *)
     echo "unknown testing started"
@@ -92,8 +82,8 @@ for args in "eval" \
             "uci"
 do
 
-   echo "$prefix $exeprefix ./stockfish $args $postfix < /dev/null"
-   eval "$prefix $exeprefix ./stockfish $args $postfix < /dev/null"
+   echo "$prefix $exeprefix ./stockfish $args < /dev/null $postfix"
+   eval "$prefix $exeprefix ./stockfish $args < /dev/null $postfix"
 
 done
 
@@ -199,6 +189,6 @@ do
 
 done
 
-rm -f tsan.supp bench_tmp.epd
+rm -f bench_tmp.epd
 
 echo "instrumented testing OK"
