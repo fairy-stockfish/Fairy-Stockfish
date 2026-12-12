@@ -16,9 +16,12 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include <algorithm>
 #include <iostream>
+#include <iterator>
 #include <string>
 
+#include "engine.h"
 #include "evaluate.h"
 #include "misc.h"
 #include "partner.h"
@@ -26,6 +29,7 @@
 #include "thread.h"
 #include "types.h"
 #include "uci.h"
+#include "perft.h"
 #include "xboard.h"
 
 namespace Stockfish {
@@ -50,13 +54,24 @@ void StateMachine::go(Search::LimitsType searchLimits, bool ponder) {
 
     searchLimits.startTime = now();  // As early as possible!
 
-    Threads.start_thinking(pos, states, searchLimits, ponder);
+    searchLimits.ponderMode = ponder;
+    mainEngine->verify_networks();
+    Threads.start_thinking(Options, pos, states, searchLimits);
 }
 
 // ponder() starts a ponder search. The caller has to hold the mutex
 // of the state machine.
 
 void StateMachine::ponder() {
+
+    // In two-board variants the expected reply can be a virtual drop, i.e. the
+    // drop of a piece that the opponent does not hold (yet). It can not be
+    // played on the board, so do not ponder on it.
+    if (pos.virtual_drop(ponderMove))
+    {
+        ponderMove = MOVE_NONE;
+        return;
+    }
 
     sync_cout << "Hint: " << UCI::move(pos, ponderMove) << sync_endl;
     ponderHighlight = highlight(UCI::square(pos, from_sq(ponderMove)));
@@ -75,7 +90,7 @@ void StateMachine::start_pending_ponder() {
 
     std::lock_guard<std::mutex> lock(mutex);
     // The ponder search might have been started already by process_command()
-    if (ponderMove != MOVE_NONE)
+    if (ponderMove.load() != MOVE_NONE)
         ponder();
 }
 
@@ -88,7 +103,7 @@ bool StateMachine::stop(bool abort) {
     if (abort)
         Threads.abort = true;
     Threads.stop = true;
-    Threads.main()->wait_for_search_finished();
+    Threads.main_thread()->wait_for_search_finished();
     // The search did not play its move if it was aborted
     bool aborted = abort && moveAfterSearch;
     // A pending ponder search is obsolete if the search was aborted
@@ -98,11 +113,11 @@ bool StateMachine::stop(bool abort) {
         moveAfterSearch = false;
     }
     // Ensure that current position does not get out of sync with GUI
-    if (Threads.main()->ponder)
+    if (Threads.main_manager()->ponder)
     {
         assert(moveList.size());
         undo_move();
-        Threads.main()->ponder = false;
+        Threads.main_manager()->ponder = false;
     }
     return aborted;
 }
@@ -115,6 +130,10 @@ void StateMachine::setboard(std::string fen) {
         fen = variants.find(Options["UCI_Variant"])->second->startFen;
 
     states = StateListPtr(new std::deque<StateInfo>(1));  // Drop old and create a new one
+    // Also drop the states that the last search still holds. Otherwise the
+    // next do_move() would take them back and free the new ones, to which
+    // the position points.
+    Threads.setupStates.reset();
     moveList.clear();
     // The protocol position is not bound to a thread, since the threads are
     // recreated whenever the number of threads changes
@@ -207,10 +226,10 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     // If the search that played the last move has a pending ponder search,
     // start it before processing the command, so that e.g. a ponder hit is
     // recognized. The search sets the ponder move right before it finishes.
-    if (ponderMove != MOVE_NONE)
+    if (ponderMove.load() != MOVE_NONE)
     {
-        Threads.main()->wait_for_search_finished();
-        if (ponderMove != MOVE_NONE)
+        Threads.main_thread()->wait_for_search_finished();
+        if (ponderMove.load() != MOVE_NONE)
             ponder();
     }
 
@@ -222,7 +241,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                 vars += "," + v;
         sync_cout << "feature setboard=1 usermove=1 time=1 memory=1 smp=1 colors=0 draw=0 "
                   << "highlight=1 name=0 sigint=0 ping=1 myname=\"" << engine_info(false, true)
-                  << "\" " << "variants=\"" << vars << "\"" << Options << sync_endl;
+                  << "\" "
+                  << "variants=\"" << vars << "\"" << Options << sync_endl;
         sync_cout << "feature done=1" << sync_endl;
     }
     else if (token == "accepted" || token == "rejected")
@@ -233,7 +253,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     {
         if (is >> token)
         {
-            if (Threads.main()->ponder)
+            if (Threads.main_manager()->ponder)
             {
                 if (token == UCI::square(pos, from_sq(moveList.back())))
                     sync_cout << "highlight " << ponderHighlight << sync_endl;
@@ -293,7 +313,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     }
     else if (token == "?")
     {
-        if (!Threads.main()->ponder)
+        if (!Threads.main_manager()->ponder)
             stop(false);
     }
     else if (token == "go")
@@ -398,7 +418,23 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             Options["Hash"] = token;
     }
     else if (token == "hard" || token == "easy")
-        Options["Ponder"] = token == "hard";
+    {
+        // The search reads the option, so stop it before changing it,
+        // and restart it afterwards (as for the option command). Nothing
+        // to do if it is unchanged, e.g. a repeated "hard" must not end pondering.
+        if (bool(Options["Ponder"]) != (token == "hard"))
+        {
+            bool thinking     = stop();
+            Options["Ponder"] = std::string(token == "hard" ? "true" : "false");
+            if (Options["UCI_AnalyseMode"])
+                go(analysisLimits);
+            else if (thinking)
+            {
+                moveAfterSearch = true;
+                go(limits);
+            }
+        }
+    }
     else if (token == "option")
     {
         std::string name, value;
@@ -508,20 +544,14 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "perft")
     {
         stop();
-        Search::LimitsType perft_limits;
-        is >> perft_limits.perft;
-        go(perft_limits);
+        Depth depth;
+        is >> depth;
+        perft(pos, depth);
     }
     else if (token == "d")
         sync_cout << pos << sync_endl;
     else if (token == "eval")
-    {
-        // Evaluate a copy that uses the tables of the current main thread
-        StateInfo st;
-        Position  p;
-        p.set(pos.variant(), pos.fen(), pos.is_chess960(), &st, Threads.main());
-        sync_cout << Eval::trace(p) << sync_endl;
-    }
+        mainEngine->trace_eval();
     // Move strings and unknown commands
     else
     {
@@ -534,14 +564,14 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         }
 
         // Handle pondering
-        if (Threads.main()->ponder)
+        if (Threads.main_manager()->ponder)
         {
             assert(moveList.size());
             if (token == UCI::move(pos, moveList.back()))
             {
                 // ponderhit
-                moveAfterSearch        = true;
-                Threads.main()->ponder = false;
+                moveAfterSearch                = true;
+                Threads.main_manager()->ponder = false;
                 return;
             }
         }
