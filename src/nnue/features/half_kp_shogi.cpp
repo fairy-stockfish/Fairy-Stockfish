@@ -111,7 +111,21 @@ Square HalfKPShogi::king_square(const Position& pos, const Layout&, Color c) {
 
 // Returns whether the position has the kings required by the features
 bool HalfKPShogi::applicable(const Position& pos, const Layout&) {
-    return pos.count(WHITE, KING) == 1 && pos.count(BLACK, KING) == 1;
+    if (pos.count(WHITE, KING) != 1 || pos.count(BLACK, KING) != 1)
+        return false;
+
+    // The features cover the pieces of a shogi set, which only
+    // hand-edited positions exceed
+    int pieces = popcount(pos.pieces()) - 2;
+    for (Color c : {WHITE, BLACK})
+        for (PieceType pt : HandPieces)
+        {
+            int n = pos.count_in_hand(c, pt);
+            if (n >= int(piece_index(pt).count))  // count is one more than in a set
+                return false;
+            pieces += n;
+        }
+    return pieces <= MaxPieces;
 }
 
 // Get a list of indices for active features
