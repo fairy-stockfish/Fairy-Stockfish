@@ -167,6 +167,12 @@ struct Variant {
     CountingRule     countingRule                 = NO_COUNTING;
     CastlingRights   castlingWins                 = NO_CASTLING;
 
+    // Trap door: after trapdoorPly plies the trapdoorRegion vanishes (pieces are removed,
+    // squares become walls) and the promotion region changes
+    int      trapdoorPly                       = 0;
+    Bitboard trapdoorRegion                    = 0;
+    Bitboard trapdoorPromotionRegion[COLOR_NB] = {};
+
     // Derived properties
     Bitboard               boardBB            = 0;
     bool                   fastAttacks        = true;

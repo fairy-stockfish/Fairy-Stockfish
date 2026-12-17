@@ -36,6 +36,8 @@ using std::string;
 
 namespace Stockfish {
 
+constexpr int TRAPDOOR_PLY_NB = 256;
+
 namespace Zobrist {
 
 Key psq[PIECE_NB][SQUARE_NB];
@@ -45,6 +47,7 @@ Key side, noPawns;
 Key inHand[PIECE_NB][SQUARE_NB];
 Key checks[COLOR_NB][CHECKS_NB];
 Key wall[SQUARE_NB];
+Key plyCount[TRAPDOOR_PLY_NB];
 Key endgame[EG_EVAL_NB];
 
 // Key for the number of pieces of a kind in hand. Negative counts only
@@ -191,6 +194,9 @@ void Position::init() {
 
     for (Square s = SQ_A1; s <= SQ_MAX; ++s)
         Zobrist::wall[s] = rng.rand<Key>();
+
+    for (int i = 0; i < TRAPDOOR_PLY_NB; ++i)
+        Zobrist::plyCount[i] = rng.rand<Key>();
 
     for (int i = NO_EG_EVAL; i < EG_EVAL_NB; ++i)
         Zobrist::endgame[i] = rng.rand<Key>();
@@ -570,6 +576,19 @@ Position& Position::set(
     chess960   = isChess960 || v->chess960;
     tsumeMode  = Options["TsumeMode"];
     thisThread = th;
+
+    // Trap door already due but not shown in the FEN: open it now
+    if (var->trapdoorPly && gamePly >= var->trapdoorPly && !(st->wallSquares & var->trapdoorRegion)
+        && !(pieces(KING) & var->trapdoorRegion))
+    {
+        for (Bitboard b = pieces() & var->trapdoorRegion & board_bb(); b;)
+            remove_piece(pop_lsb(b));
+        st->wallSquares |= var->trapdoorRegion & var->boardBB;
+        byTypeBB[ALL_PIECES] |= var->trapdoorRegion & var->boardBB;
+        st->castlingRights = 0;
+        st->epSquares &= ~var->trapdoorRegion;
+    }
+
     set_state(st);
 
     assert(pos_is_ok());
@@ -689,6 +708,12 @@ void Position::set_state(StateInfo* si) const {
 
     if (sideToMove == BLACK)
         si->key ^= Zobrist::side;
+
+    // Distance to the trap door matters while it is still closed
+    if (var->trapdoorPly && !(si->wallSquares & var->trapdoorRegion))
+        si->key ^= Zobrist::plyCount[std::min(gamePly, TRAPDOOR_PLY_NB - 1)];
+    else if (var->trapdoorPly)
+        si->pawnKey ^= Zobrist::wall[SQ_A1];
 
     si->key ^= Zobrist::castling[si->castlingRights];
 
@@ -1001,11 +1026,27 @@ Position::attackers_to(Square s, Bitboard occupied, Color c, Bitboard janggiCann
     // Use a faster version for variants with moderate rule variations
     if (var->fastAttacks)
     {
-        return (pawn_attacks_bb(~c, s) & pieces(c, PAWN))
-             | (attacks_bb<KNIGHT>(s) & pieces(c, KNIGHT, ARCHBISHOP, CHANCELLOR))
-             | (attacks_bb<ROOK>(s, occupied) & pieces(c, ROOK, QUEEN, CHANCELLOR))
-             | (attacks_bb<BISHOP>(s, occupied) & pieces(c, BISHOP, QUEEN, ARCHBISHOP))
-             | (attacks_bb<KING>(s) & pieces(c, KING, COMMONER));
+        Bitboard b = (pawn_attacks_bb(~c, s) & pieces(c, PAWN))
+                   | (attacks_bb<KNIGHT>(s) & pieces(c, KNIGHT, ARCHBISHOP, CHANCELLOR))
+                   | (attacks_bb<ROOK>(s, occupied) & pieces(c, ROOK, QUEEN, CHANCELLOR))
+                   | (attacks_bb<BISHOP>(s, occupied) & pieces(c, BISHOP, QUEEN, ARCHBISHOP))
+                   | (attacks_bb<KING>(s) & pieces(c, KING, COMMONER));
+        // Trap door: pawns stranded on the last rank can promote and capture at once
+        if (var->trapdoorPly)
+        {
+            Bitboard stranded = pieces(c, PAWN) & occupied & promotion_zone(c);
+            if (stranded && trapdoor_open())
+            {
+                PieceSet ps = promotion_piece_types(c);
+                if (ps & (piece_set(QUEEN) | ROOK))
+                    b |= attacks_bb<ROOK>(s, occupied) & stranded;
+                if (ps & (piece_set(QUEEN) | BISHOP))
+                    b |= attacks_bb<BISHOP>(s, occupied) & stranded;
+                if (ps & KNIGHT)
+                    b |= attacks_bb<KNIGHT>(s) & stranded;
+            }
+        }
+        return b;
     }
 
     // Use a faster version for selected fairy pieces
@@ -2058,7 +2099,8 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
             Piece promotion = make_piece(us, type_of(m) == PROMOTION ? promotion_type(m)
                                                                      : promoted_piece_type(PAWN));
 
-            assert((promotion_zone(us) & to) || sittuyin_promotion());
+            assert((promotion_zone(us) & to) || sittuyin_promotion()
+                   || (trapdoor_open() && (promotion_zone(us) & from)));
             assert(type_of(promotion) >= KNIGHT && type_of(promotion) < KING);
 
             st->promotionPawn = piece_on(to);
@@ -2344,11 +2386,74 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
         k ^= Zobrist::wall[gating_square(m)];
     }
 
+    // Trap door
+    st->trapdoorDropped  = false;
+    st->trapdoorKingLoss = 0;
+    if (var->trapdoorPly && !(st->wallSquares & var->trapdoorRegion))
+    {
+        k ^= Zobrist::plyCount[std::min(gamePly - 1, TRAPDOOR_PLY_NB - 1)];
+        Bitboard region = var->trapdoorRegion & var->boardBB;
+        if (gamePly < var->trapdoorPly)
+            k ^= Zobrist::plyCount[std::min(gamePly, TRAPDOOR_PLY_NB - 1)];
+        else if (pieces(KING) & region)
+        {
+            // A king falls through the trap door: game over, board stays as it is
+            for (Color c : {WHITE, BLACK})
+                if (pieces(c, KING) & region)
+                    st->trapdoorKingLoss |= 1 << c;
+            k ^= Zobrist::plyCount[std::min(gamePly, TRAPDOOR_PLY_NB - 1)];
+        }
+        else
+        {
+            st->trapdoorDropped = true;
+            trapdoorPromoted    = 0;
+            std::memset(trapdoorPieces, 0, sizeof(trapdoorPieces));
+            for (Bitboard b = pieces() & region; b;)
+            {
+                Square s          = pop_lsb(b);
+                Piece  rp         = piece_on(s);
+                trapdoorPieces[s] = rp;
+                if (is_promoted(s))
+                    trapdoorPromoted |= s;
+                if (type_of(rp) == PAWN)
+                    st->pawnKey ^= Zobrist::psq[rp][s];
+                else
+                    st->nonPawnMaterial[color_of(rp)] -= PieceValue[MG][rp];
+                k ^= Zobrist::psq[rp][s];
+                remove_piece(s);
+                st->materialKey ^= Zobrist::psq[rp][pieceCount[rp]];
+            }
+            for (Bitboard b = region; b;)
+                k ^= Zobrist::wall[pop_lsb(b)];
+            st->wallSquares |= region;
+            byTypeBB[ALL_PIECES] |= region;
+            st->pawnKey ^= Zobrist::wall[SQ_A1];  // pawn evaluation depends on promotion zone
+            k ^= Zobrist::castling[st->castlingRights] ^ Zobrist::castling[0];
+            st->castlingRights = 0;
+            // Keep en passant only if a capturing pawn survived
+            for (Bitboard b = st->epSquares; b;)
+            {
+                Square s = pop_lsb(b);
+                if ((region & s) || !(pawn_attacks_bb(us, s) & pieces(them, PAWN)))
+                {
+                    st->epSquares ^= s;
+                    k ^= Zobrist::enpassant[file_of(s)];
+                }
+            }
+            st->rule50 = 0;
+        }
+    }
+
     // Update the key with the final value
     st->key = k;
     // Calculate checkers bitboard (if move gives check)
-    st->checkersBB = givesCheck ? attackers_to(square<KING>(them), us) & pieces(us) : Bitboard(0);
-    assert(givesCheck == bool(st->checkersBB));
+    bool trapdoorOpen = var->trapdoorPly && (st->wallSquares & var->trapdoorRegion);
+    st->checkersBB =
+      givesCheck || trapdoorOpen ? attackers_to(square<KING>(them), us) & pieces(us) : Bitboard(0);
+    assert(givesCheck == bool(st->checkersBB) || trapdoorOpen);
+    // A king left en prise by the opening of the trap door (stranded pawn) is lost
+    if (st->trapdoorDropped && (attackers_to(square<KING>(us), them) & pieces(them)))
+        st->trapdoorKingLoss |= 1 << us;
 
     sideToMove = ~sideToMove;
 
@@ -2407,6 +2512,20 @@ void Position::undo_move(Move m) {
 
     sideToMove = ~sideToMove;
 
+    // Close the trap door again and restore the pieces on it
+    if (var->trapdoorPly && st->trapdoorDropped)
+    {
+        Bitboard region = st->wallSquares & ~st->previous->wallSquares;
+        byTypeBB[ALL_PIECES] ^= region;
+        st->wallSquares ^= region;
+        for (Bitboard b = region; b;)
+        {
+            Square s = pop_lsb(b);
+            if (trapdoorPieces[s])
+                put_piece(trapdoorPieces[s], s, bool(trapdoorPromoted & s));
+        }
+    }
+
     Color  us   = sideToMove;
     Square from = from_sq(m);
     Square to   = to_sq(m);
@@ -2461,7 +2580,7 @@ void Position::undo_move(Move m) {
 
     if (type_of(m) == PROMOTION)
     {
-        assert((promotion_zone(us) & to) || sittuyin_promotion());
+        assert((promotion_zone(us) & to) || sittuyin_promotion() || var->trapdoorPly);
         assert(type_of(pc) == promotion_type(m));
         assert(type_of(pc) >= KNIGHT && type_of(pc) < KING);
         assert(type_of(st->promotionPawn) == main_promotion_pawn_type(us) || !captures_to_hand());
@@ -2601,6 +2720,17 @@ void Position::do_null_move(StateInfo& newSt) {
         st->key ^= Zobrist::enpassant[file_of(pop_lsb(st->epSquares))];
 
     st->key ^= Zobrist::side;
+
+    // Null moves count as plies for the trap door
+    st->trapdoorDropped  = false;
+    st->trapdoorKingLoss = 0;
+    if (trapdoor_pending())
+    {
+        assert(gamePly + 1 < var->trapdoorPly);
+        st->key ^= Zobrist::plyCount[std::min(gamePly, TRAPDOOR_PLY_NB - 1)]
+                 ^ Zobrist::plyCount[std::min(gamePly + 1, TRAPDOOR_PLY_NB - 1)];
+        ++gamePly;
+    }
     prefetch(TT.first_entry(key()));
 
     ++st->rule50;
@@ -2624,6 +2754,8 @@ void Position::undo_null_move() {
 
     st         = st->previous;
     sideToMove = ~sideToMove;
+    if (trapdoor_pending())
+        --gamePly;
 }
 
 
@@ -3063,6 +3195,15 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 /// It does not detect stalemates.
 
 bool Position::is_immediate_game_end(Value& result, int ply) const {
+
+    // Trap door: a king fell off the board
+    if (st->trapdoorKingLoss)
+    {
+        result = st->trapdoorKingLoss == 3                ? VALUE_DRAW
+               : (st->trapdoorKingLoss >> sideToMove) & 1 ? mated_in(ply)
+                                                          : mate_in(ply);
+        return true;
+    }
 
     // Extinction
     // Extinction does not apply for pseudo-royal pieces, because they can not be captured

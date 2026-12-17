@@ -58,6 +58,18 @@ Variant* chess960_variant() {
     v->nnueAlias = "nn-";
     return v;
 }
+// Trap door chess (chess.com): after black's 12th move the outer ring of squares
+// drops away together with all pieces on it; play continues on the 6x6 center.
+// A king on the ring loses (both kings: draw). Pawns then promote on the 7th/2nd rank.
+Variant* trapdoor_variant() {
+    Variant* v                        = chess_variant_base()->init();
+    v->trapdoorPly                    = 24;
+    v->trapdoorRegion                 = FileABB | FileHBB | Rank1BB | Rank8BB;
+    v->trapdoorPromotionRegion[WHITE] = Rank7BB;
+    v->trapdoorPromotionRegion[BLACK] = Rank2BB;
+    v->endgameEval                    = NO_EG_EVAL;  // 8x8 endgame knowledge does not apply
+    return v;
+}
 // Standard chess without castling
 Variant* nocastle_variant() {
     Variant* v  = chess_variant()->init();
@@ -1875,6 +1887,7 @@ void VariantMap::init() {
     // Add to UCI_Variant option
     add("chess", chess_variant());
     add("normal", chess_variant());
+    add("trapdoor", trapdoor_variant());
     add("fischerandom", chess960_variant());
     add("nocastle", nocastle_variant());
     add("armageddon", armageddon_variant());
@@ -2033,7 +2046,7 @@ Variant* Variant::conclude() {
     fastAttacksJanggi = !(pieceTypes & ~JANGGI_PIECES) && kingType == WAZIR && !cambodianMoves;
     // Only moving a pinned piece can expose the king to an attack
     fastLegal = kingType == KING && !restrictedMobility && !cambodianMoves && !diagonalLines
-             && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING;
+             && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING && !trapdoorPly;
 
     // Initialize calculated NNUE properties
     nnueKing = pieceTypes & KING                                              ? KING

@@ -1765,6 +1765,9 @@ Value Eval::evaluate(const Position& pos) {
                       : adjusted_NNUE();                   // NNUE
     }
 
+    if (pos.trapdoor_pending())
+        v += trapdoor_anticipation(pos);
+
     // Damp down the evaluation linearly when shuffling
     if (pos.n_move_rule())
     {
@@ -1782,6 +1785,42 @@ Value Eval::evaluate(const Position& pos) {
     v = std::clamp(v, VALUE_TB_LOSS_IN_MAX_PLY + 1, VALUE_TB_WIN_IN_MAX_PLY - 1);
 
     return v;
+}
+
+/// Trap door anticipation: while the trap door is still closed, gradually discount
+/// material standing on the vanishing squares and penalize kings standing there.
+/// Returned from the point of view of the side to move.
+Value Eval::trapdoor_anticipation(const Position& pos) {
+
+    const Variant* var  = pos.variant();
+    int            ply  = std::min(pos.game_ply(), var->trapdoorPly);
+    int            left = var->trapdoorPly - ply;  // plies until the trap door opens
+    Bitboard       ring = var->trapdoorRegion & pos.board_bb();
+    Value          v[COLOR_NB];
+
+    for (Color c : {WHITE, BLACK})
+    {
+        // Moves this side still has before the drop
+        int movesLeft = c == pos.side_to_move() ? (left + 1) / 2 : left / 2;
+        int value     = 0;
+        int n         = 0;
+        for (Bitboard b = pos.pieces(c) & ring & ~pos.pieces(KING); b; ++n)
+        {
+            Piece pc = pos.piece_on(pop_lsb(b));
+            value += (PieceValue[MG][pc] + PieceValue[EG][pc]) / 2;
+        }
+        // Fraction of ring material expected to be lost: grows as the drop approaches
+        // and when there are more pieces on the ring than moves left to rescue them.
+        int lossPct =
+          std::min(100, 100 * ply / var->trapdoorPly + (n > movesLeft ? 20 * (n - movesLeft) : 0));
+        v[c] = Value(value * lossPct / 100);
+        if (pos.pieces(c, KING) & ring)
+            v[c] += Value(movesLeft <= 1   ? 600
+                          : movesLeft <= 3 ? 150
+                                           : 40 * ply / var->trapdoorPly);
+    }
+    Color us = pos.side_to_move();
+    return v[~us] - v[us];
 }
 
 /// trace() is like evaluate(), but instead of returning a value, it returns

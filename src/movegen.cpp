@@ -262,6 +262,25 @@ ExtMove* generate_pawn_moves(const Position& pos, ExtMove* moveList, Bitboard ta
         }
     }
 
+    // Trap door: pawns stranded on the new last rank promote and move as the new piece
+    if (pos.trapdoor_open() && (Type == CAPTURES || Type == EVASIONS || Type == NON_EVASIONS))
+    {
+        for (Bitboard promotionPawns = pawns & promotionZone; promotionPawns;)
+        {
+            Square from = pop_lsb(promotionPawns);
+            for (PieceSet ps = pos.promotion_piece_types(Us); ps;)
+            {
+                PieceType pt = pop_msb(ps);
+                if (pos.promotion_limit(pt) && pos.promotion_limit(pt) <= pos.count(Us, pt))
+                    continue;
+                Bitboard b =
+                  pos.attacks_from(Us, pt, from) & ~pos.pieces(Us) & pos.board_bb() & target;
+                while (b)
+                    *moveList++ = make<PROMOTION>(from, pop_lsb(b), pt);
+            }
+        }
+    }
+
     // Standard and en passant captures
     if (Type == CAPTURES || Type == EVASIONS || Type == NON_EVASIONS)
     {
@@ -488,7 +507,7 @@ ExtMove* generate_all(const Position& pos, ExtMove* moveList) {
     {
         Bitboard b = ((pos.attacks_from(Us, KING, ksq) & pos.pieces())
                       | (pos.moves_from(Us, KING, ksq) & ~pos.pieces()))
-                   & (Type == EVASIONS ? ~pos.pieces(Us) : target);
+                   & (Type == EVASIONS ? ~pos.pieces(Us) & pos.board_bb() : target);
         while (b)
             moveList = make_move_and_gating<NORMAL>(pos, moveList, Us, ksq, pop_lsb(b));
 

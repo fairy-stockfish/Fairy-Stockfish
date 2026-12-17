@@ -34,6 +34,7 @@ namespace Eval {
 
 std::string trace(Position& pos);
 Value       evaluate(const Position& pos);
+Value       trapdoor_anticipation(const Position& pos);
 
 extern bool useNNUE;
 // Whether UCI_Variant is chess, cached to avoid option lookups in the evaluation

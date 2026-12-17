@@ -471,6 +471,10 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("mutuallyImmuneTypes", v->mutuallyImmuneTypes, v->pieceToChar);
     parse_attribute("petrifyOnCaptureTypes", v->petrifyOnCaptureTypes, v->pieceToChar);
     parse_attribute("petrifyBlastPieces", v->petrifyBlastPieces);
+    parse_attribute("trapdoorPly", v->trapdoorPly);
+    parse_attribute("trapdoorRegion", v->trapdoorRegion);
+    parse_attribute("trapdoorPromotionRegionWhite", v->trapdoorPromotionRegion[WHITE]);
+    parse_attribute("trapdoorPromotionRegionBlack", v->trapdoorPromotionRegion[BLACK]);
     parse_attribute("doubleStep", v->doubleStep);
     parse_attribute("doubleStepRegionWhite", v->doubleStepRegion[WHITE]);
     parse_attribute("doubleStepRegionBlack", v->doubleStepRegion[BLACK]);
@@ -713,6 +717,26 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     if (v->flipEnclosedPieces && v->castling
         && (v->pieceTypes & (piece_set(v->castlingKingPiece[WHITE]) | v->castlingKingPiece[BLACK])))
         errors.push_back("flipEnclosedPieces and castling are incompatible.");
+    // The trap door is only implemented for orthodox chess pieces with a royal king:
+    // pawns stranded on the last rank are only considered as attackers in the fast attack
+    // generation, and the trap door squares are stored as walls.
+    if (v->trapdoorPly)
+    {
+        bool restrictedMobility = false;
+        for (Color c : {WHITE, BLACK})
+            for (PieceType pt = NO_PIECE_TYPE; pt < PIECE_TYPE_NB; ++pt)
+                restrictedMobility |= bool(v->mobilityRegion[c][pt]);
+        if (v->trapdoorPly < 1 || v->trapdoorPly > 255)
+            errors.push_back("trapdoorPly has to be between 1 and 255.");
+        if (!(v->pieceTypes & KING) || v->kingType != KING || (v->pieceTypes & ~CHESS_PIECES)
+            || ((v->promotionPieceTypes[WHITE] | v->promotionPieceTypes[BLACK])
+                & ~(piece_set(QUEEN) | ROOK | BISHOP | KNIGHT))
+            || restrictedMobility || v->cambodianMoves || v->diagonalLines)
+            errors.push_back("trapdoorPly requires orthodox chess pieces and a royal king.");
+        if (v->wallingRule || v->pieceDrops || v->blastOnCapture || v->petrifyOnCaptureTypes)
+            errors.push_back(
+              "trapdoorPly is incompatible with walling, pieceDrops, blastOnCapture and petrification.");
+    }
     // Duck walling resets the wall squares of the previous move,
     // so squares petrified by the current move would get out of sync.
     if (v->wallingRule == DUCK

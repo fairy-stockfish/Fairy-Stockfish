@@ -948,6 +948,7 @@ Value search(Position& pos, Stack* ss, Value alpha, Value beta, Depth depth, boo
                   + 200
                       * (!pos.double_step_region(pos.side_to_move()) && (pos.piece_types() & PAWN))
         && !excludedMove && pos.non_pawn_material(us)
+        && !(pos.trapdoor_pending() && pos.game_ply() + 1 >= pos.variant()->trapdoorPly)
         && pos.count<ALL_PIECES>(~us) != pos.count<PAWN>(~us) && !pos.flip_enclosed_pieces()
         && (ss->ply >= thisThread->nmpMinPly || us != thisThread->nmpColor))
     {

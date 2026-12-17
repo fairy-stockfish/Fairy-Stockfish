@@ -77,6 +77,8 @@ struct StateInfo {
     Bitboard   pseudoRoyals;
     OptBool    legalCapture;
     bool       capturedpromoted;
+    bool       trapdoorDropped;   // the trap door opened with this move
+    int        trapdoorKingLoss;  // bit c set: king of color c fell through the trap door
     bool       shak;
     bool       bikjang;
     Bitboard   chased;
@@ -138,6 +140,8 @@ class Position {
     const std::string& piece_to_char() const;
     const std::string& piece_to_char_synonyms() const;
     Bitboard           promotion_zone(Color c) const;
+    bool               trapdoor_open() const;
+    bool               trapdoor_pending() const;
     Square             promotion_square(Color c, Square s) const;
     PieceType          main_promotion_pawn_type(Color c) const;
     PieceSet           promotion_piece_types(Color c) const;
@@ -395,6 +399,8 @@ class Position {
     int            pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
     int            virtualPieces;
     Bitboard       promotedPieces;
+    Piece          trapdoorPieces[SQUARE_NB];  // removed by the trap door (opens once per line)
+    Bitboard       trapdoorPromoted;           // which of them were promoted
     void           add_to_hand(Piece pc);
     void           remove_from_hand(Piece pc);
     void           drop_piece(Piece pc_hand, Piece pc_drop, Square s);
@@ -459,8 +465,18 @@ inline const std::string& Position::piece_to_char_synonyms() const {
     return var->pieceToCharSynonyms;
 }
 
+inline bool Position::trapdoor_open() const {
+    return var->trapdoorPly && (st->wallSquares & var->trapdoorRegion);
+}
+
+inline bool Position::trapdoor_pending() const {
+    return var->trapdoorPly && !(st->wallSquares & var->trapdoorRegion);
+}
+
 inline Bitboard Position::promotion_zone(Color c) const {
     assert(var != nullptr);
+    if (trapdoor_open())
+        return var->trapdoorPromotionRegion[c];
     return var->promotionRegion[c];
 }
 
