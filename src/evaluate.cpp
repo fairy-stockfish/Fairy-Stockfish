@@ -1814,6 +1814,14 @@ Value Eval::trapdoor_anticipation(const Position& pos) {
         int lossPct =
           std::min(100, 100 * ply / var->trapdoorPly + (n > movesLeft ? 20 * (n - movesLeft) : 0));
         v[c] = Value(value * lossPct / 100);
+        // Rooks and pawns on the ring can rarely be saved: discount them heavily from the start
+        int hard = 0;
+        for (Bitboard b = pos.pieces(c, ROOK, PAWN) & ring; b;)
+        {
+            Piece pc = pos.piece_on(pop_lsb(b));
+            hard += (PieceValue[MG][pc] + PieceValue[EG][pc]) / 2;
+        }
+        v[c] += Value((hard - hard * lossPct / 100) * 3 / 4);
         // A king left on the ring loses: get it off early (tested ~ +100-150 Elo vs. 1/10 of it)
         if (pos.pieces(c, KING) & ring)
             v[c] += Value(movesLeft <= 1   ? 6000
