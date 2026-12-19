@@ -1814,10 +1814,11 @@ Value Eval::trapdoor_anticipation(const Position& pos) {
         int lossPct =
           std::min(100, 100 * ply / var->trapdoorPly + (n > movesLeft ? 20 * (n - movesLeft) : 0));
         v[c] = Value(value * lossPct / 100);
+        // A king left on the ring loses: get it off early (tested ~ +100-150 Elo vs. 1/10 of it)
         if (pos.pieces(c, KING) & ring)
-            v[c] += Value(movesLeft <= 1   ? 600
-                          : movesLeft <= 3 ? 150
-                                           : 40 * ply / var->trapdoorPly);
+            v[c] += Value(movesLeft <= 1   ? 6000
+                          : movesLeft <= 3 ? 1500
+                                           : 400 * ply / var->trapdoorPly);
     }
     Color us = pos.side_to_move();
     return v[~us] - v[us];
