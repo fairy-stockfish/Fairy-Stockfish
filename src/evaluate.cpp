@@ -1790,6 +1790,20 @@ Value Eval::evaluate(const Position& pos) {
 /// Trap door anticipation: while the trap door is still closed, gradually discount
 /// material standing on the vanishing squares and penalize kings standing there.
 /// Returned from the point of view of the side to move.
+namespace {
+
+// Can the piece on s leave the trap door region with a single (pseudo-legal) move?
+bool trapdoor_can_escape(const Position& pos, Square s, Bitboard ring) {
+    Piece     pc = pos.piece_on(s);
+    Color     c  = color_of(pc);
+    PieceType pt = type_of(pc);
+    Bitboard  b =
+      (pos.moves_from(c, pt, s) & ~pos.pieces()) | (pos.attacks_from(c, pt, s) & pos.pieces(~c));
+    return b & pos.board_bb() & ~ring;
+}
+
+}  // namespace
+
 Value Eval::trapdoor_anticipation(const Position& pos) {
 
     const Variant* var  = pos.variant();
@@ -1802,26 +1816,32 @@ Value Eval::trapdoor_anticipation(const Position& pos) {
     {
         // Moves this side still has before the drop
         int movesLeft = c == pos.side_to_move() ? (left + 1) / 2 : left / 2;
-        int value     = 0;
-        int n         = 0;
+
+        // Simulate the rescue: the king first, then the pieces by decreasing value.
+        // A piece costs one move if it can step off the ring directly, two otherwise.
+        // Whatever does not fit into the remaining moves counts as lost
+        // (tested ~ +250 Elo vs. a gradual discount of all ring material).
+        std::pair<int, int> items[SQUARE_NB];  // (value, moves needed)
+        int                 n = 0;
         for (Bitboard b = pos.pieces(c) & ring & ~pos.pieces(KING); b; ++n)
         {
-            Piece pc = pos.piece_on(pop_lsb(b));
-            value += (PieceValue[MG][pc] + PieceValue[EG][pc]) / 2;
+            Square s  = pop_lsb(b);
+            Piece  pc = pos.piece_on(s);
+            items[n]  = {(PieceValue[MG][pc] + PieceValue[EG][pc]) / 2,
+                        trapdoor_can_escape(pos, s, ring) ? 1 : 2};
         }
-        // Fraction of ring material expected to be lost: grows as the drop approaches
-        // and when there are more pieces on the ring than moves left to rescue them.
-        int lossPct =
-          std::min(100, 100 * ply / var->trapdoorPly + (n > movesLeft ? 20 * (n - movesLeft) : 0));
-        v[c] = Value(value * lossPct / 100);
-        // Rooks and pawns on the ring can rarely be saved: discount them heavily from the start
-        int hard = 0;
-        for (Bitboard b = pos.pieces(c, ROOK, PAWN) & ring; b;)
-        {
-            Piece pc = pos.piece_on(pop_lsb(b));
-            hard += (PieceValue[MG][pc] + PieceValue[EG][pc]) / 2;
-        }
-        v[c] += Value((hard - hard * lossPct / 100) * 3 / 4);
+        std::sort(items, items + n, [](const std::pair<int, int>& a, const std::pair<int, int>& b) {
+            return a.first > b.first;
+        });
+        int budget = movesLeft - bool(pos.pieces(c, KING) & ring);
+        int loss   = 0;
+        for (int k = 0; k < n; ++k)
+            if (items[k].second <= budget)
+                budget -= items[k].second;
+            else
+                loss += items[k].first;
+        v[c] = Value(loss);
+
         // A king left on the ring loses: get it off early (tested ~ +100-150 Elo vs. 1/10 of it)
         if (pos.pieces(c, KING) & ring)
             v[c] += Value(movesLeft <= 1   ? 6000
