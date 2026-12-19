@@ -37,7 +37,8 @@ Experimental implementation of chess.com's "Trap Door" variant
 - **Hashing.** Before the drop, the ply count is part of the key: the same placement at ply 10 and ply 12 is a different position. As a result there are no false repetitions before the drop. The pawn hash key changes when the trap door opens.
 - **Null moves.** They count as plies; a null move directly before the drop is not allowed.
 - **Evaluation.**
-  - Before the drop, material on the ring is discounted more and more as ply 24 approaches. A king on the ring is penalized, depending on how many moves remain.
+  - Before the drop, a greedy rescue simulation estimates which ring material is lost: pieces are rescued by decreasing value, each costing one move if it can leave the ring directly and two otherwise, within the moves left before the drop. The unrescued material is counted at 80%.
+  - A king on the ring is penalized heavily, depending on how many moves remain.
   - After the drop, passed pawns are scored relative to the new promotion rank. The 8x8 endgame knowledge is disabled.
 - **Minor fix.** King evasions could previously target wall squares; this only matters for variants with walls and check.
 - **Unsupported combinations are rejected.** `trapdoorPly` works only with orthodox chess pieces and a royal king. It cannot be combined with walling, drops, blast or petrification.
@@ -53,92 +54,90 @@ Experimental implementation of chess.com's "Trap Door" variant
 
 ## 3. Opening analysis
 
-Data:
-- Root analysis of the start position: 4 threads, 150 s, MultiPV 8, depth 25.
-- Main moves and replies: 50–60 s each, depth 24–27.
+Data (engine with the rescue simulation, i.e. the current branch state):
+- Root analysis of the start position: 4 threads, 150 s, MultiPV 8, depth 25–26.
+- Replies to the four main moves: 60 s each, MultiPV 4, depth 23–25.
 - 200 self-play games up to ply 24 at 1 s per move. Moves were picked at random among those within 8–35 cp of the best; each resulting position was then evaluated for 5 s.
 
-All evaluations are from white's point of view.
+All evaluations are from white's point of view. Depending on the search, the same position can differ by up to ~0.5, so small differences are not meaningful.
 
-### First moves (depth 25)
+### First moves (depth 25–26)
 
 | Move | Eval |
 |---|---|
-| **1.d4** | +0.52 |
-| 1.Nf3 | +0.46 |
-| 1.Nc3 | +0.45 |
-| 1.e4 | +0.43 |
-| 1.e3 | −0.53 |
-| 1.c3 | −0.84 |
-| 1.c4 | −1.53 |
-| 1.b3 | −1.70 |
+| **1.e4** | +0.23 |
+| **1.d4** | +0.23 |
+| **1.Nf3** | +0.23 |
+| 1.Nc3 | +0.14 |
+| 1.f3 | −1.59 |
+| 1.f4 | −1.61 |
+| 1.e3 | −1.62 |
+| 1.a3 | −1.82 |
 
-The four central moves are practically equal. Developing pawns instead of pieces, or moving edge pawns, is punished hard: with only 12 moves, every tempo counts.
+The four central moves are equal. Every other first move is punished hard: with only 12 moves, every tempo counts.
 
-**Best replies (depth 24–27):**
-- **1.d4:** …Nf6, …Nc6 and …e5 are about equal (≈ +0.7).
-- **1.Nf3:** …Nf6 ≈ …e5 ≈ …Nc6 (+0.4).
-- **1.Nc3:** …e5, …Nf6, …Nc6 (+0.45).
-- **1.e4:** …e5 or …d5 (+0.5). 1…Nc6 is slightly worse (+0.7).
+**Best replies (depth 23–25):**
+- **1.e4:** …e5 (+0.60), …Nc6 (+0.67), …d5 and …Nf6 (+0.75).
+- **1.d4:** …Nf6 (+0.53), …d5 (+0.70), …e5 and …Nc6 (+0.75).
+- **1.Nf3:** …d5 and …Nf6 (+0.37), …e5 (+0.46).
+- **1.Nc3:** …e5 (+0.30), …d5 (+0.51). 1…Nf6 is worse (+1.07).
+
+In self-play, **1…d5** was the most frequent reply to 1.e4, 1.d4 and 1.Nf3 (tied with 1…Nf6 after 1.Nc3).
 
 ### Typical opening lines (engine PVs up to the drop)
 
-**A) Symmetrical mass exchange – the main line.** It is reached by transposition from 1.d4, 1.e4, 1.Nf3 and 1.Nc3:
+**A) Bishop sacrifice on g5 and rook lift – the main line of the root analysis.** It is reached from 1.e4 and 1.d4:
 
-1.d4 Nf6 2.Nf3 Nc6 3.e4 d5 4.Bb5 e5 5.Bg5 Bb4+ 6.Nc3 Bg4 7.Qd2 Qd7 8.Nxe5 Bxc3 9.Bxf6 Bxd2+ 10.Kxd2 Nxe5 11.Bxd7+ Kxd7 12.Bxe5 dxe4 (+0.46)
+1.e4 d5 2.d4 dxe4 3.Bg5 h6 4.Bb5+ Bd7 5.Qe2 hxg5 6.Kd2 e6 7.Nc3 Bb4 8.Qc4 Bxb5 9.Qxb4 Nc6 10.Qc5 Qe7 11.Re1 Kd7 12.Re3 Nf6 (+0.23)
 
-The same position also arises via 1.e4 e5 2.Bb5 Nc6 3.Nc3 d5 4.Nf3 Nf6 5.d4 Bg4 6.Bg5 Bb4 7.Qd2 Qd7 … After the drop, a bishop endgame remains on 6x6:
+White lets the g5 bishop go; in return black's h-pawn spends a tempo, and white rescues a rook via e1–e3.
 
-`********/*ppk1pp*/*6*/*3B2*/*2Pp1b*/*6*/*PPK1PP*/******** w - - 0 13` – +0.85 (depth 42).
+**B) Symmetrical mass exchange.** It is reached via 1.e4 e5, 1.d4 e5 and 1.d4 Nc6:
 
-**B) King march to e3:**
+1.e4 e5 2.d4 Nc6 3.Bb5 Bb4+ 4.Nc3 d5 5.dxe5 Be6 6.exd5 Ke7 7.Bxc6 bxc6 8.Ke2 Bxc3 9.bxc3 Qxd5 10.Qxd5 Bxd5 11.Bg5+ Kd7 12.Nf3 Ne7 (+0.60)
 
-1.Nc3 e5 2.Nf3 Nf6 3.e4 d5 4.d4 Bb4 5.Bg5 Nc6 6.Bb5 Bg4 7.dxe5 Bxc3+ 8.bxc3 dxe4 9.Ke2 Ke7 10.Ke3 exf3 11.Qxf3 Qd2+ 12.Kxd2 Bxf3 (+0.45)
+**C) Early queen trade on d1:**
 
-**C) Queen excursion to d4:**
+1.Nf3 Nf6 2.d4 d5 3.Nc3 Nc6 4.e4 e5 5.Bb5 dxe4 6.dxe5 Qxd1+ 7.Kxd1 exf3 8.gxf3 Bb4 9.Ke2 Bxc3 10.Bd2 Ke7 11.Bxc3 Bd7 12.exf6+ gxf6 (+0.38)
 
-1.Nf3 Nf6 2.e4 Nc6 3.Nc3 e5 4.Bb5 Bb4 5.d4 d5 6.dxe5 Bg4 7.Qd4 Nxe4 8.Qxb4 Qe7 9.Qd4 Bxf3 10.gxf3 Qd7 11.fxe4 Nxd4 12.Kd2 Ke7 (+0.38)
+**D) Queen trade on d5 after …Nc6, …e5, …d5:**
 
-**D) Early queen trade via c4:**
+1.Nc3 d5 2.d4 e5 3.e4 dxe4 4.Bb5+ Nc6 5.Ke2 Bb4 6.Nxe4 Qd5 7.Qd3 Bf5 8.dxe5 Bxe4 9.Qxd5 Bxd5 10.Bd2 Ke7 11.Nf3 Nf6 12.exf6+ Kxf6 (+0.14)
 
-1.e4 e5 2.Bb5 Nc6 3.Nc3 Bb4 4.d4 d5 5.Nf3 Bg4 6.Qd3 Nf6 7.Nxe5 dxe4 8.Qc4 Bxc3+ 9.bxc3 Qd5 10.Qxd5 Nxd5 11.Kd2 Ke7 12.Nxg4 f5 (+0.52)
+**E) Rook lifts.** Many engine PVs now save a rook with a lift onto the 2nd/3rd rank (7th/6th for black), for example:
+- 1.e4 Nc6 2.d4 e5 3.Bb5 d5 4.dxe5 Bb4+ 5.Nc3 Bxc3+ 6.bxc3 Be6 7.exd5 Qxd5 8.Qxd5 Bxd5 9.Be3 Ke7 10.Ke2 Rd8 11.Rd1 Rd7 12.Rd3 Nf6 (+0.67): both sides lift a rook on the d-file.
+- 1.Nc3 Nf6 2.e4 d5 3.d4 dxe4 4.Bg5 e6 5.Bb5+ Bd7 6.Bc4 Bc6 7.Ke2 Kd7 8.Nf3 exf3+ 9.gxf3 Bd6 10.Qd3 Qe7 11.Rag1 h6 12.Rg2 hxg5 (+1.07)
 
-Almost identical: 1.e4 d5 2.Nf3 e5 3.d4 Nc6 4.Bb5 Nf6 5.Nc3 Bg4 6.Qd3 … (+0.53).
-
-**E) Saving rooks with a rook lift (rare):**
-
-1.d4 e5 2.Nc3 Bb4 3.Nf3 Nc6 4.Bg5 Nf6 5.e3 d6 6.Bb5 Bg4 7.Qd3 Qd7 8.Bxf6 gxf6 9.Kd2 Ke7 10.Rhe1 Rhg8 11.Re2 Rg6 12.d5 f5 (+0.75)
-
-In self-play, these building blocks appeared in many move orders. No six-ply beginning occurred more than twice, so there is no fixed theory, but a common recipe.
+In self-play, these building blocks appeared in many move orders. No four-ply beginning occurred more than 9 times in 200 games, so there is no fixed theory, but a common recipe.
 
 ### Strategic patterns
 
-1. **Rooks are given up.**
-   - Per side, on average 1.86 rooks and 1.9 edge pawns (a/h) fall through the trap door.
-   - Queens and minor pieces are almost always saved: losses per game are 0.01–0.02 queens, 0.16–0.29 bishops and 0.07–0.08 knights.
-   - Only in about 10% of games is a rook saved, via a rook lift.
-2. **Kings walk to the center late.** The first king move comes on move 10 (median), usually it is the only king move, and it goes to e2/d2 or …e7/…d7 (about 75% of games). Castling is fatal, because the king lands on g1/c1, i.e. on the ring.
-3. **Trade ring pieces for center pieces.** Typical exchanges are Bb5xc6, Bg5xf6, …Bb4xc3 and a queen trade on d2/d7: a piece that would drop anyway is traded for an enemy piece that would survive. On average there are 6 captures before the drop.
-4. **The move after the drop matters.** White moves first on the 6x6 board, where pieces are immediately in contact. The median evaluation right after the drop was **+1.76** for white, although material was balanced on average.
-5. **A king falling is a real danger.** 27 of 200 fast self-play games ended at the drop because a king stood on the ring. A mutual king fall is a draw, which is also a resource for the worse side.
+1. **Rooks are usually given up.**
+   - Per side, on average 1.83–1.89 rooks and 1.9 edge pawns (a/h) fall through the trap door.
+   - Queens and minor pieces are almost always saved: losses per game are 0.04–0.06 queens, 0.19–0.27 bishops and 0.09–0.21 knights.
+   - White saves a rook in 14% of games, black in 8%, via a rook lift.
+2. **Kings walk to the center around move 8.** The first king move comes on move 8 (white) or 9 (black) (median), usually it is the only king move, and it goes to e2/d2 or …e7/…d7. Castling is fatal, because the king lands on g1/c1, i.e. on the ring; it occurred only twice in 200 games.
+3. **Trade ring pieces for center pieces.** Typical exchanges are Bb5xc6, Bg5xf6, …Bb4xc3 and queen trades on d5 or d1: a piece that would drop anyway is traded for an enemy piece that would survive. On average there are 6.4 captures before the drop, and both queens were traded before the drop in 31% of games.
+4. **The move after the drop matters.** White moves first on the 6x6 board, where pieces are immediately in contact. The median evaluation right after the drop is **+1.16** for white, although material is balanced on average.
+5. **A king falling is still a danger.** 8 of 200 fast self-play games ended at the drop because a king stood on the ring. A mutual king fall is a draw, which is also a resource for the worse side.
 
-### Typical positions after the drop (173 games)
+### Typical positions after the drop (192 games)
 
 **Material:**
-- White 17.7 points, black 18.1 on average; the difference is mostly within ±3.
-- Most common setup per side: **queen + bishop + knight + 5 pawns**.
-- The queen is present in 65–72% of games; both queens were traded before the drop in 34 games.
-- Rooks: none in about 90% of games.
+- White 16.5 points, black 16.8 on average; the difference is mostly within ±3, and exactly 0 in a quarter of the games.
+- Most common setups per side: **queen + bishop + knight + 5 pawns**, or **bishop + knight + 5 pawns** after a queen trade.
+- The queen is present in 54% (white) and 58% (black) of games.
+- Rooks: none in 86% (white) and 92% (black) of games.
 
 **Kings:**
-- White: e2 (49%), d2 (32%), f2 (12%).
-- Black: e7 (49%), d7 (34%), f7 (6%).
+- White: e2 (61%), d2 (16%), f2 (9%), e3 (8%).
+- Black: e7 (55%), d7 (27%), f7 (9%).
 
 **Pawns:** usually the b- to g-pawns with an open center after a d/e exchange. From the 6x6 back rank it is only 5 steps to promotion, so passed pawns decide quickly.
 
 **Evaluation:**
-- Median +1.76; with queens +1.80, without queens +1.30.
-- 54% of positions are above +1.5, 20% are equal, and 16% are better for black.
+- Median +1.16; with both queens +1.18, without queens +1.09.
+- 45% of positions are above +1.5, 35% are roughly equal (±0.5), and 7% are better for black.
 
 **Example of a middlegame with queens and saved rooks.** White to move is clearly better (+5 after 20 s):
 
@@ -146,14 +145,14 @@ In self-play, these building blocks appeared in many move orders. No six-ply beg
 
 ## 4. Practical advice
 
-- **Opening.** Open with d4, e4, Nf3 or Nc3, and develop pieces rather than edge pawns. Treat rooks as lost from the start; don't spend tempi on castling or rook moves.
+- **Opening.** Open with d4, e4, Nf3 or Nc3, and develop pieces rather than edge pawns. Treat rooks as lost unless a cheap rook lift onto the 2nd/3rd rank fits in; don't castle.
 - **Pieces.** Bring the queen and minor pieces to b2–g7. Trade ring pieces for enemy center pieces in time.
-- **King.** Move it to d2/e2 (…d7/…e7) around moves 9–11, not earlier, or it becomes a target in the middlegame.
+- **King.** Move it to d2/e2 (…d7/…e7) around moves 7–10; it usually needs only this one move.
 - **For black.** White gets the first move on the small board. Make sure your 12th move leaves no hanging piece and no exposed king; ideally it is a capture or a check.
 
 ## Limitations
 
-- The evaluation terms are hand-made heuristics, not tuned, and there is no NNUE for the variant.
+- The evaluation terms are hand-made heuristics, tuned only roughly in fast self-play matches (20k–40k nodes per move), and there is no NNUE for the variant.
 - Self-play used 1 s per move, so the statistics show trends rather than exact theory.
 - The chess.com rules could not be checked directly; the implementation follows the rules as described. Two assumptions:
   - Promoting a stranded pawn is optional.
