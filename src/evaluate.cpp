@@ -315,8 +315,47 @@ namespace {
   constexpr Score ConnectedSoldier     = S(20, 20);
 
   constexpr int VirtualCheck = 600;
+  constexpr int Territory    = 64;
 
 #undef S
+
+  // Territory in games with permanent walls: number of empty squares a side reaches
+  // in fewer moves than the opponent, using the moves of its own pieces (BFS per piece type).
+  int territory(const Position& pos) {
+
+    const Bitboard empty = pos.board_bb() & ~pos.pieces();
+    Bitboard reach[COLOR_NB] = {}, frontier[COLOR_NB][PIECE_TYPE_NB] = {};
+    int terr = 0;
+
+    for (Color c : {WHITE, BLACK})
+        for (PieceSet ps = pos.piece_types(); ps;)
+        {
+            PieceType pt = pop_lsb(ps);
+            frontier[c][pt] = pos.pieces(c, pt);
+        }
+
+    for (bool active = true; active;)
+    {
+        Bitboard next[COLOR_NB] = {};
+        active = false;
+        for (Color c : {WHITE, BLACK})
+            for (PieceSet ps = pos.piece_types(); ps;)
+            {
+                PieceType pt = pop_lsb(ps);
+                Bitboard b = 0;
+                for (Bitboard f = frontier[c][pt]; f;)
+                    b |= pos.moves_from(c, pt, pop_lsb(f)) & empty;
+                frontier[c][pt] = b & ~reach[c];
+                next[c] |= frontier[c][pt];
+                active |= bool(frontier[c][pt]);
+            }
+        terr +=  popcount(next[WHITE] & ~reach[BLACK] & ~next[BLACK])
+               - popcount(next[BLACK] & ~reach[WHITE] & ~next[WHITE]);
+        reach[WHITE] |= next[WHITE];
+        reach[BLACK] |= next[BLACK];
+    }
+    return terr;
+  }
 
   // Evaluation class computes and stores attacks tables and other working data
   template<Tracing T>
@@ -1562,6 +1601,13 @@ namespace {
     score +=  king<   WHITE>() - king<   BLACK>()
             + passed< WHITE>() - passed< BLACK>()
             + variant<WHITE>() - variant<BLACK>();
+
+    // Territory if walls stay on the board (a duck moves, so it does not wall off squares)
+    if (pos.walling_rule() != NO_WALLING && pos.walling_rule() != DUCK)
+    {
+        int t = Territory * territory(pos);
+        score += make_score(t, t);
+    }
 
     if (lazy_skip(LazyThreshold2) && Eval::isChessVariant)
         goto make_v;
