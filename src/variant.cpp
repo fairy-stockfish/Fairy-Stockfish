@@ -2178,9 +2178,10 @@ Variant* Variant::conclude() {
 
 
 /// VariantMap::parse_istream reads variants from an INI-style configuration input stream.
+/// Variants that can not be added are reported to the given output stream.
 
 template<bool DoCheck>
-void VariantMap::parse_istream(std::istream& file) {
+void VariantMap::parse_istream(std::istream& file, std::ostream& err) {
     std::string variant, variant_template, key, value, input;
     while (file.peek() != '[' && std::getline(file, input))
     {}
@@ -2209,23 +2210,21 @@ void VariantMap::parse_istream(std::istream& file) {
         }
 
         // Create variant
-        if (variants.find(variant) != variants.end())
-            std::cerr << "Variant '" << variant << "' already exists." << std::endl;
-        else if (!variant_template.empty() && variants.find(variant_template) == variants.end())
-            std::cerr << "Variant template '" << variant_template << "' does not exist."
-                      << std::endl;
+        if (find(variant) != end())
+            err << "Variant '" << variant << "' already exists." << std::endl;
+        else if (!variant_template.empty() && find(variant_template) == end())
+            err << "Variant template '" << variant_template << "' does not exist." << std::endl;
         else
         {
             if (DoCheck)
                 std::cerr << "Parsing variant: " << variant << std::endl;
             VariantParser<DoCheck> parser(attribs);
-            Variant*               v =
-              !variant_template.empty()
-                              ? parser.parse((new Variant(*variants.find(variant_template)->second))->init())
-                              : parser.parse();
+            Variant*               v = !variant_template.empty()
+                                       ? parser.parse((new Variant(*find(variant_template)->second))->init())
+                                       : parser.parse();
             // Reject variants with unsupported combinations of options
             for (const std::string& error : parser.get_errors())
-                std::cerr << "Variant '" << variant << "' rejected: " << error << std::endl;
+                err << "Variant '" << variant << "' rejected: " << error << std::endl;
             if (v->maxFile <= FILE_MAX && v->maxRank <= RANK_MAX && parser.get_errors().empty())
             {
                 add(variant, v);
@@ -2241,8 +2240,8 @@ void VariantMap::parse_istream(std::istream& file) {
     // Clean up temporary variants
     for (std::string tempVar : varsToErase)
     {
-        delete variants[tempVar];
-        variants.erase(tempVar);
+        delete (*this)[tempVar];
+        erase(tempVar);
     }
 }
 

@@ -262,7 +262,7 @@ class VariantMap: public std::map<std::string, const Variant*> {
     template<bool DoCheck>
     void parse(std::string path);
     template<bool DoCheck>
-    void                     parse_istream(std::istream& file);
+    void                     parse_istream(std::istream& file, std::ostream& err = std::cerr);
     void                     clear_all();
     std::vector<std::string> get_keys();
 
