@@ -32,11 +32,16 @@ bool probe(Square wksq, Square wpsq, Square bksq, Color us);
 
 }  // namespace Stockfish::Bitbases
 
+struct PieceTables;
+struct PieceMap;
+struct Variant;
+
 namespace Bitboards {
 
-void        init_pieces();
-void        init();
-std::string pretty(Bitboard b);
+void               init_pieces(PieceTables& t, const PieceMap& pieces);
+const PieceTables* piece_tables(const Variant* v);
+void               init();
+std::string        pretty(Bitboard b);
 
 }  // namespace Stockfish::Bitboards
 
@@ -102,19 +107,27 @@ constexpr Bitboard KingFlank[FILE_NB] = {
 extern uint8_t PopCnt16[1 << 16];
 extern uint8_t SquareDistance[SQUARE_NB][SQUARE_NB];
 
-extern Bitboard  SquareBB[SQUARE_NB];
-extern Bitboard  BetweenBB[SQUARE_NB][SQUARE_NB];
-extern Bitboard  LineBB[SQUARE_NB][SQUARE_NB];
-extern Bitboard  PseudoAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-extern Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-extern Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-extern Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-extern Bitboard  SquareBB[SQUARE_NB];
-extern Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
-extern RiderType AttackRiderTypes[PIECE_TYPE_NB];
-extern PieceSet  PinUnsafeTypes;
-extern PieceSet  SniperTypes;
-extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+extern Bitboard SquareBB[SQUARE_NB];
+extern Bitboard BetweenBB[SQUARE_NB][SQUARE_NB];
+extern Bitboard LineBB[SQUARE_NB][SQUARE_NB];
+extern Bitboard SquareBB[SQUARE_NB];
+extern Bitboard BoardSizeBB[FILE_NB][RANK_NB];
+
+/// PieceTables stores the moves and attacks of all piece types. Built-in pieces are the
+/// same in all variants, only custom pieces differ. Tables are never changed after they
+/// have been built, so positions of different variants can be used at the same time.
+struct PieceTables {
+    Bitboard  PseudoAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
+    Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
+    Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
+    Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
+    RiderType AttackRiderTypes[PIECE_TYPE_NB];
+    RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+    PieceSet  PinUnsafeTypes;
+    PieceSet  SniperTypes;
+};
+
+extern PieceTables BaseTables;  // Built-in pieces only, set up by Bitboards::init()
 
 #ifdef LARGEBOARDS
 int popcount(Bitboard b);  // required for 128 bit pext
@@ -270,7 +283,7 @@ constexpr Bitboard pawn_attacks_bb(Bitboard b) {
 inline Bitboard pawn_attacks_bb(Color c, Square s) {
 
     assert(is_ok(s));
-    return PseudoAttacks[c][PAWN][s];
+    return BaseTables.PseudoAttacks[c][PAWN][s];
 }
 
 
@@ -322,10 +335,13 @@ inline Bitboard between_bb(Square s1, Square s2) {
 
 inline Bitboard between_bb(Square s1, Square s2, PieceType pt) {
     if (pt == HORSE)
-        return PseudoAttacks[WHITE][WAZIR][s2] & PseudoAttacks[WHITE][FERS][s1];
+        return BaseTables.PseudoAttacks[WHITE][WAZIR][s2]
+             & BaseTables.PseudoAttacks[WHITE][FERS][s1];
     else if (pt == JANGGI_ELEPHANT)
-        return (PseudoAttacks[WHITE][WAZIR][s2] & PseudoAttacks[WHITE][ALFIL][s1])
-             | (PseudoAttacks[WHITE][KNIGHT][s2] & PseudoAttacks[WHITE][FERS][s1]);
+        return (BaseTables.PseudoAttacks[WHITE][WAZIR][s2]
+                & BaseTables.PseudoAttacks[WHITE][ALFIL][s1])
+             | (BaseTables.PseudoAttacks[WHITE][KNIGHT][s2]
+                & BaseTables.PseudoAttacks[WHITE][FERS][s1]);
     else
         return between_bb(s1, s2);
 }
@@ -449,7 +465,7 @@ inline Bitboard attacks_bb(Square s) {
 
     assert((Pt != PAWN) && (is_ok(s)));
 
-    return PseudoAttacks[WHITE][Pt][s];
+    return BaseTables.PseudoAttacks[WHITE][Pt][s];
 }
 
 
@@ -472,7 +488,7 @@ inline Bitboard attacks_bb(Square s, Bitboard occupied) {
     case QUEEN :
         return attacks_bb<BISHOP>(s, occupied) | attacks_bb<ROOK>(s, occupied);
     default :
-        return PseudoAttacks[WHITE][Pt][s];
+        return BaseTables.PseudoAttacks[WHITE][Pt][s];
     }
 }
 
@@ -485,32 +501,33 @@ inline RiderType pop_rider(RiderType* r) {
     return r2;
 }
 
-inline Bitboard attacks_bb(Color c, PieceType pt, Square s, Bitboard occupied) {
-    Bitboard  b = LeaperAttacks[c][pt][s];
-    RiderType r = AttackRiderTypes[pt];
+inline Bitboard
+attacks_bb(const PieceTables& t, Color c, PieceType pt, Square s, Bitboard occupied) {
+    Bitboard  b = t.LeaperAttacks[c][pt][s];
+    RiderType r = t.AttackRiderTypes[pt];
     // Leaper attacks are a subset of the pseudo attacks
-    assert(!(b & ~PseudoAttacks[c][pt][s]));
+    assert(!(b & ~t.PseudoAttacks[c][pt][s]));
     if (!r)
         return b;
     do
         b |= rider_attacks_bb(pop_rider(&r), s, occupied);
     while (r);
-    return b & PseudoAttacks[c][pt][s];
+    return b & t.PseudoAttacks[c][pt][s];
 }
 
 
 template<bool Initial = false>
-inline Bitboard moves_bb(Color c, PieceType pt, Square s, Bitboard occupied) {
-    Bitboard  b = LeaperMoves[Initial][c][pt][s];
-    RiderType r = MoveRiderTypes[Initial][pt];
+inline Bitboard moves_bb(const PieceTables& t, Color c, PieceType pt, Square s, Bitboard occupied) {
+    Bitboard  b = t.LeaperMoves[Initial][c][pt][s];
+    RiderType r = t.MoveRiderTypes[Initial][pt];
     // Leaper moves are a subset of the pseudo moves
-    assert(!(b & ~PseudoMoves[Initial][c][pt][s]));
+    assert(!(b & ~t.PseudoMoves[Initial][c][pt][s]));
     if (!r)
         return b;
     do
         b |= rider_attacks_bb(pop_rider(&r), s, occupied);
     while (r);
-    return b & PseudoMoves[Initial][c][pt][s];
+    return b & t.PseudoMoves[Initial][c][pt][s];
 }
 
 

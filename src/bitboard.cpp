@@ -18,6 +18,9 @@
 
 #include <algorithm>
 #include <bitset>
+#include <map>
+#include <memory>
+#include <mutex>
 
 #include "bitboard.h"
 #include "magic.h"
@@ -29,18 +32,11 @@ namespace Stockfish {
 uint8_t PopCnt16[1 << 16];
 uint8_t SquareDistance[SQUARE_NB][SQUARE_NB];
 
-Bitboard  SquareBB[SQUARE_NB];
-Bitboard  LineBB[SQUARE_NB][SQUARE_NB];
-Bitboard  BetweenBB[SQUARE_NB][SQUARE_NB];
-Bitboard  PseudoAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
-Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
-RiderType AttackRiderTypes[PIECE_TYPE_NB];
-PieceSet  PinUnsafeTypes;
-PieceSet  SniperTypes;
-RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+Bitboard    SquareBB[SQUARE_NB];
+Bitboard    LineBB[SQUARE_NB][SQUARE_NB];
+Bitboard    BetweenBB[SQUARE_NB][SQUARE_NB];
+PieceTables BaseTables;
+Bitboard    BoardSizeBB[FILE_NB][RANK_NB];
 
 Magic RookMagicsH[SQUARE_NB];
 Magic RookMagicsV[SQUARE_NB];
@@ -248,14 +244,14 @@ std::string Bitboards::pretty(Bitboard b) {
 
 /// Bitboards::init_pieces() initializes piece move/attack bitboards and rider types
 
-void Bitboards::init_pieces() {
+void Bitboards::init_pieces(PieceTables& t, const PieceMap& pieces) {
 
-    PinUnsafeTypes = NO_PIECE_SET;
-    SniperTypes    = NO_PIECE_SET;
+    t.PinUnsafeTypes = NO_PIECE_SET;
+    t.SniperTypes    = NO_PIECE_SET;
 
     for (PieceType pt = PAWN; pt <= KING; ++pt)
     {
-        const PieceInfo* pi = pieceMap.find(pt)->second;
+        const PieceInfo* pi = pieces.find(pt)->second;
 
         // Detect rider types
         for (auto modality : {MODALITY_QUIET, MODALITY_CAPTURE})
@@ -265,9 +261,9 @@ void Bitboards::init_pieces() {
                 // We do not support initial captures
                 if (modality == MODALITY_CAPTURE && initial)
                     continue;
-                auto& riderTypes =
-                  modality == MODALITY_CAPTURE ? AttackRiderTypes[pt] : MoveRiderTypes[initial][pt];
-                riderTypes = NO_RIDER;
+                auto& riderTypes = modality == MODALITY_CAPTURE ? t.AttackRiderTypes[pt]
+                                                                : t.MoveRiderTypes[initial][pt];
+                riderTypes       = NO_RIDER;
                 for (auto const& [d, limit] : pi->steps[initial][modality])
                 {
                     if (limit && LameDabbabaDirections.find(d) != LameDabbabaDirections.end())
@@ -303,8 +299,8 @@ void Bitboards::init_pieces() {
         }
 
         // Pieces whose attacks are not fully covered by slider_blockers()
-        if (AttackRiderTypes[pt] & NON_SLIDING_RIDERS)
-            PinUnsafeTypes |= pt;
+        if (t.AttackRiderTypes[pt] & NON_SLIDING_RIDERS)
+            t.PinUnsafeTypes |= pt;
 
         // Initialize move/attack bitboards
         for (Color c : {WHITE, BLACK})
@@ -319,11 +315,11 @@ void Bitboards::init_pieces() {
                         if (modality == MODALITY_CAPTURE && initial)
                             continue;
                         auto& pseudo = modality == MODALITY_CAPTURE
-                                       ? PseudoAttacks[c][pt][s]
-                                       : PseudoMoves[initial][c][pt][s];
+                                       ? t.PseudoAttacks[c][pt][s]
+                                       : t.PseudoMoves[initial][c][pt][s];
                         auto& leaper = modality == MODALITY_CAPTURE
-                                       ? LeaperAttacks[c][pt][s]
-                                       : LeaperMoves[initial][c][pt][s];
+                                       ? t.LeaperAttacks[c][pt][s]
+                                       : t.LeaperMoves[initial][c][pt][s];
                         pseudo       = 0;
                         leaper       = 0;
                         for (auto const& [d, limit] : pi->steps[initial][modality])
@@ -338,20 +334,69 @@ void Bitboards::init_pieces() {
                         if (modality == MODALITY_CAPTURE)
                             for (Bitboard overlap = sliding & leaper; overlap;)
                                 if (distance(s, pop_lsb(overlap)) > 1)
-                                    PinUnsafeTypes |= pt;
+                                    t.PinUnsafeTypes |= pt;
                         pseudo |= sliding;
                         pseudo |=
                           sliding_attack<HOPPER_RANGE>(pi->hopper[initial][modality], s, 0, c);
                     }
                 }
                 // Pieces with attacks that can be blocked
-                if (PseudoAttacks[c][pt][s] != LeaperAttacks[c][pt][s])
-                    SniperTypes |= pt;
+                if (t.PseudoAttacks[c][pt][s] != t.LeaperAttacks[c][pt][s])
+                    t.SniperTypes |= pt;
             }
         }
     }
 }
 
+
+/// Bitboards::piece_tables() returns the piece tables of a variant, building them on
+/// first use. Variants with the same custom pieces share their tables, and variants
+/// without custom pieces use BaseTables. The tables live as long as a variant using
+/// them. Safe to call from several threads.
+
+const PieceTables* Bitboards::piece_tables(const Variant* v) {
+
+    static std::mutex                                        mutex;
+    static std::map<std::string, std::weak_ptr<PieceTables>> cache;
+
+    if (const PieceTables* t = v->pieceTables.ptr.load(std::memory_order_acquire))
+        return t;
+
+    std::string key;
+    for (const std::string& betza : v->customPiece)
+        key += betza + '\n';
+
+    const PieceTables* tables = &BaseTables;
+
+    std::lock_guard<std::mutex> lock(mutex);
+
+    // Another thread might have been faster
+    if (const PieceTables* t = v->pieceTables.ptr.load(std::memory_order_relaxed))
+        return t;
+
+    if (key.find_first_not_of('\n') != std::string::npos)
+    {
+        std::shared_ptr<PieceTables> shared = cache[key].lock();
+        if (!shared)
+        {
+            // Forget tables that are not in use anymore
+            for (auto it = cache.begin(); it != cache.end();)
+                it = it->second.expired() ? cache.erase(it) : std::next(it);
+
+            PieceMap pieces;
+            pieces.init(v);
+            shared = std::make_shared<PieceTables>();
+            init_pieces(*shared, pieces);
+            pieces.clear_all();
+            cache[key] = shared;
+        }
+        v->pieceTables.owner = shared;
+        tables               = shared.get();
+    }
+
+    v->pieceTables.ptr.store(tables, std::memory_order_release);
+    return tables;
+}
 
 /// Bitboards::init() initializes various bitboard tables. It is called at
 /// startup and relies on global objects to be already zero-initialized.
@@ -411,19 +456,23 @@ void Bitboards::init() {
     init_magics<HOPPER>(GrasshopperTableD, GrasshopperMagicsD, GrasshopperDirectionsD);
 #endif
 
-    init_pieces();
+    PieceMap pieces;
+    pieces.init();
+    init_pieces(BaseTables, pieces);
+    pieces.clear_all();
 
     for (Square s1 = SQ_A1; s1 <= SQ_MAX; ++s1)
     {
         for (PieceType pt : {BISHOP, ROOK})
             for (Square s2 = SQ_A1; s2 <= SQ_MAX; ++s2)
             {
-                if (PseudoAttacks[WHITE][pt][s1] & s2)
+                if (BaseTables.PseudoAttacks[WHITE][pt][s1] & s2)
                 {
-                    LineBB[s1][s2] =
-                      (attacks_bb(WHITE, pt, s1, 0) & attacks_bb(WHITE, pt, s2, 0)) | s1 | s2;
-                    BetweenBB[s1][s2] = (attacks_bb(WHITE, pt, s1, square_bb(s2))
-                                         & attacks_bb(WHITE, pt, s2, square_bb(s1)));
+                    LineBB[s1][s2] = (attacks_bb(BaseTables, WHITE, pt, s1, 0)
+                                      & attacks_bb(BaseTables, WHITE, pt, s2, 0))
+                                   | s1 | s2;
+                    BetweenBB[s1][s2] = (attacks_bb(BaseTables, WHITE, pt, s1, square_bb(s2))
+                                         & attacks_bb(BaseTables, WHITE, pt, s2, square_bb(s1)));
                 }
                 BetweenBB[s1][s2] |= s2;
             }

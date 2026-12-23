@@ -19,7 +19,9 @@
 #ifndef VARIANT_H_INCLUDED
 #define VARIANT_H_INCLUDED
 
+#include <atomic>
 #include <bitset>
+#include <memory>
 #include <set>
 #include <map>
 #include <vector>
@@ -32,6 +34,23 @@
 #include "bitboard.h"
 
 namespace Stockfish {
+
+struct PieceTables;
+
+/// PieceTablesCache links a variant to its piece tables, see Bitboards::piece_tables().
+/// It is not copied along with a variant, since the copy can redefine custom pieces.
+struct PieceTablesCache {
+    PieceTablesCache() = default;
+    PieceTablesCache(const PieceTablesCache&) {}
+    PieceTablesCache& operator=(const PieceTablesCache&) {
+        ptr = nullptr;
+        owner.reset();
+        return *this;
+    }
+
+    std::atomic<const PieceTables*>    ptr{nullptr};
+    std::shared_ptr<const PieceTables> owner;
+};
 
 /// Variant struct stores information needed to determine the rules of a variant.
 
@@ -186,7 +205,10 @@ struct Variant {
     bool                   shogiStylePromotions = false;
     std::vector<Direction> connectDirections;
     PieceSet               connectPieceTypesTrimmed = ~NO_PIECE_SET;
-    void                   add_piece(PieceType pt, char c, std::string betza = "", char c2 = ' ') {
+
+    mutable PieceTablesCache pieceTables;
+
+    void add_piece(PieceType pt, char c, std::string betza = "", char c2 = ' ') {
         // Avoid ambiguous definition by removing existing piece with same letter
         size_t idx;
         if ((idx = pieceToChar.find(toupper(c))) != std::string::npos)
@@ -240,7 +262,7 @@ class VariantMap: public std::map<std::string, const Variant*> {
     template<bool DoCheck>
     void parse(std::string path);
     template<bool DoCheck>
-    void                     parse_istream(std::istream& file);
+    void                     parse_istream(std::istream& file, std::ostream& err = std::cerr);
     void                     clear_all();
     std::vector<std::string> get_keys();
 

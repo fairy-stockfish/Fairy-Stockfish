@@ -768,8 +768,9 @@ Score Evaluation<T>::king() const {
         case ROOK :
         case BISHOP :
         case KNIGHT :
-            knightChecks = attacks_bb(Us, pt, ksq, pos.pieces() ^ pos.pieces(Us, QUEEN))
-                         & get_attacks(Them, pt) & pos.board_bb();
+            knightChecks =
+              attacks_bb(pos.piece_tables(), Us, pt, ksq, pos.pieces() ^ pos.pieces(Us, QUEEN))
+              & get_attacks(Them, pt) & pos.board_bb();
             if (knightChecks & safe)
                 kingDanger += SafeCheck[pt][more_than_one(knightChecks & safe)];
             else
@@ -778,7 +779,8 @@ Score Evaluation<T>::king() const {
         case PAWN :
             if (pos.piece_drops() && pos.count_in_hand(Them, pt) > 0)
             {
-                pawnChecks = attacks_bb(Us, pt, ksq, pos.pieces()) & ~pos.pieces() & pos.board_bb();
+                pawnChecks = attacks_bb(pos.piece_tables(), Us, pt, ksq, pos.pieces())
+                           & ~pos.pieces() & pos.board_bb();
                 if (pawnChecks & safe)
                     kingDanger += SafeCheck[PAWN][more_than_one(pawnChecks & safe)];
                 else
@@ -788,8 +790,9 @@ Score Evaluation<T>::king() const {
         case SHOGI_PAWN :
             if (pos.promoted_piece_type(pt))
             {
-                otherChecks = attacks_bb(Us, pos.promoted_piece_type(pt), ksq, pos.pieces())
-                            & attackedBy[Them][pt] & pos.promotion_zone(Them) & pos.board_bb();
+                otherChecks =
+                  attacks_bb(pos.piece_tables(), Us, pos.promoted_piece_type(pt), ksq, pos.pieces())
+                  & attackedBy[Them][pt] & pos.promotion_zone(Them) & pos.board_bb();
                 if (otherChecks & safe)
                     kingDanger += SafeCheck[FAIRY_PIECES][more_than_one(otherChecks & safe)];
                 else
@@ -799,8 +802,8 @@ Score Evaluation<T>::king() const {
         case KING :
             break;
         default :
-            otherChecks =
-              attacks_bb(Us, pt, ksq, pos.pieces()) & get_attacks(Them, pt) & pos.board_bb();
+            otherChecks = attacks_bb(pos.piece_tables(), Us, pt, ksq, pos.pieces())
+                        & get_attacks(Them, pt) & pos.board_bb();
             if (otherChecks & safe)
                 kingDanger += SafeCheck[FAIRY_PIECES][more_than_one(otherChecks & safe)];
             else
@@ -815,8 +818,8 @@ Score Evaluation<T>::king() const {
         {
             PieceType pt = pop_lsb(ps);
             if (pos.count_in_hand(Them, pt) <= 0
-                && (attacks_bb(Us, pt, ksq, pos.pieces()) & safe & pos.drop_region(Them, pt)
-                    & ~pos.pieces()))
+                && (attacks_bb(pos.piece_tables(), Us, pt, ksq, pos.pieces()) & safe
+                    & pos.drop_region(Them, pt) & ~pos.pieces()))
             {
                 kingDanger += VirtualCheck * 500 / (500 + PieceValue[MG][pt]);
                 // Presumably a mate threat
@@ -1302,10 +1305,11 @@ Score Evaluation<T>::variant() const {
             onHold2   = 0;
             while (current)
             {
-                Square   s       = pop_lsb(current);
-                Bitboard attacks = ((PseudoAttacks[Us][ptCtf][s] & pos.pieces())
-                                    | (PseudoMoves[0][Us][ptCtf][s] & ~pos.pieces()))
-                                 & ~processed & pos.board_bb();
+                Square   s = pop_lsb(current);
+                Bitboard attacks =
+                  ((pos.piece_tables().PseudoAttacks[Us][ptCtf][s] & pos.pieces())
+                   | (pos.piece_tables().PseudoMoves[0][Us][ptCtf][s] & ~pos.pieces()))
+                  & ~processed & pos.board_bb();
                 ctfPieces |= attacks & ~blocked;
                 onHold |= attacks & ~doubleBlocked;
                 onHold2 |= attacks & ~inaccessible;
@@ -1418,8 +1422,9 @@ Score Evaluation<T>::variant() const {
             Bitboard edgePieces = pos.pieces(Us) & edges;
             while (edgePieces)
             {
-                Bitboard connectedEdge =
-                  attacks_bb(Us, ROOK, pop_lsb(edgePieces), ~(pos.pieces(Us) & edges)) & edges;
+                Bitboard connectedEdge = attacks_bb(pos.piece_tables(), Us, ROOK,
+                                                    pop_lsb(edgePieces), ~(pos.pieces(Us) & edges))
+                                       & edges;
                 if (!more_than_one(connectedEdge & ~pos.pieces(Us)))
                     score += make_score(300, 300);
                 else if (!(connectedEdge & ~pos.pieces()))
@@ -1435,13 +1440,13 @@ Score Evaluation<T>::variant() const {
             Square s = pop_lsb(drops);
             if (pos.flip_enclosed_pieces() == REVERSI)
             {
-                Bitboard b = attacks_bb(Them, QUEEN, s, ~pos.pieces(Us))
-                           & ~PseudoAttacks[Them][KING][s] & pos.pieces(Them);
+                Bitboard b = attacks_bb(pos.piece_tables(), Them, QUEEN, s, ~pos.pieces(Us))
+                           & ~BaseTables.PseudoAttacks[Them][KING][s] & pos.pieces(Them);
                 while (b)
                     unstable |= between_bb(s, pop_lsb(b));
             }
             else
-                unstable |= PseudoAttacks[Them][KING][s] & pos.pieces(Us);
+                unstable |= BaseTables.PseudoAttacks[Them][KING][s] & pos.pieces(Us);
         }
         score -= make_score(200, 200) * popcount(unstable);
     }
