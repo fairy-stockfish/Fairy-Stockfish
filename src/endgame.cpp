@@ -1175,14 +1175,14 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
 
     // The strong king should be boxed in, so penalize its free flight squares
     int strongMobility =
-      popcount(PseudoAttacks[strongSide][KING][strongKing] & ~pos.pieces(strongSide)
-               & ~PseudoAttacks[weakSide][KING][weakKing]);
+      popcount(BaseTables.PseudoAttacks[strongSide][KING][strongKing] & ~pos.pieces(strongSide)
+               & ~BaseTables.PseudoAttacks[weakSide][KING][weakKing]);
     result -= 20 * strongMobility;
 
     // Restrict the weak king: penalize its flight squares not covered by the strong side
     int weakMobility = 0;
-    for (Bitboard b = PseudoAttacks[weakSide][KING][weakKing] & ~pos.pieces(weakSide)
-                    & ~PseudoAttacks[strongSide][KING][strongKing];
+    for (Bitboard b = BaseTables.PseudoAttacks[weakSide][KING][weakKing] & ~pos.pieces(weakSide)
+                    & ~BaseTables.PseudoAttacks[strongSide][KING][strongKing];
          b;)
         weakMobility += !pos.attackers_to(pop_lsb(b), pos.pieces() ^ weakKing, strongSide);
     result -= 20 * weakMobility;
@@ -1222,7 +1222,7 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
                 int    bonus         = 0;
                 // Both kings in place count most
                 bonus += kingSquare == strongKing;
-                bonus += bool(PseudoAttacks[weakSide][KING][weakKing] & pawnSquare);
+                bonus += bool(BaseTables.PseudoAttacks[weakSide][KING][weakKing] & pawnSquare);
                 bonus += bonus / 2;
                 // Which strong units stand next to the strong king matters: some complete the mating net, others spoil it
                 bonus += bool(pos.pieces(strongSide, BISHOP) & blockerSquare);
@@ -1245,7 +1245,7 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
                                   & sideAdvanceSquare);  // the pawn could capture a blocker there
                 }
                 // The weak king must not cover the mating square itself
-                bonus -= bool(PseudoAttacks[weakSide][KING][weakKing] & kingSquare);
+                bonus -= bool(BaseTables.PseudoAttacks[weakSide][KING][weakKing] & kingSquare);
                 if (bonus > 0)
                     result +=
                       bonus * bonus * 100 / (1 + distance(kingSquare, strongKing) + strongMobility);
@@ -1277,8 +1277,8 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
             PieceType pt           = type_of(pos.piece_on(s));
             Bitboard  checkSquares = pos.attacks_from(strongSide, pt, strongKing);
             Bitboard  safeChecks   = checkSquares
-                                & (~PseudoAttacks[strongSide][KING][strongKing]
-                                   | PseudoAttacks[weakSide][KING][weakKing]);
+                                & (~BaseTables.PseudoAttacks[strongSide][KING][strongKing]
+                                   | BaseTables.PseudoAttacks[weakSide][KING][weakKing]);
             Bitboard reachableSafeChecks = pos.attacks_from(weakSide, pt, s) & safeChecks;
             for (Bitboard b = safeChecks; b;)
             {
@@ -1288,7 +1288,8 @@ Value Endgame<KXKX, EG_EVAL_MISERE>::operator()(const Position& pos) const {
                 bonus += !(pos.attackers_to(checkSquare, strongSide) & ~square_bb(strongKing));
                 // Contact checks and knight checks cannot be blocked
                 bonus +=
-                  bool(pt == KNIGHT || (PseudoAttacks[strongSide][KING][strongKing] & checkSquare));
+                  bool(pt == KNIGHT
+                       || (BaseTables.PseudoAttacks[strongSide][KING][strongKing] & checkSquare));
                 // The weak piece can give this check with its next move
                 bonus += bool(reachableSafeChecks & checkSquare);
                 // Checking by capturing a strong slider that pins a weak piece

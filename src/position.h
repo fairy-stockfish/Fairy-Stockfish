@@ -129,6 +129,7 @@ class Position {
 
     // Variant rule properties
     const Variant*     variant() const;
+    const PieceTables& piece_tables() const { return *tables; }
     Rank               max_rank() const;
     File               max_file() const;
     int                ranks() const;
@@ -402,18 +403,19 @@ class Position {
     Score      psq;
 
     // variant-specific
-    const Variant*  var;
-    Search::Worker* thisThread;
-    bool            tsumeMode;
-    bool            chess960;
-    int             pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
-    int             virtualPieces;
-    Bitboard        promotedPieces;
-    void            add_to_hand(Piece pc);
-    void            remove_from_hand(Piece pc);
-    void            drop_piece(Piece pc_hand, Piece pc_drop, Square s);
-    void            undrop_piece(Piece pc_hand, Square s);
-    Bitboard        find_drop_region(Direction dir, Square s, Bitboard occupied) const;
+    const Variant*     var;
+    const PieceTables* tables;
+    Search::Worker*    thisThread;
+    bool               tsumeMode;
+    bool               chess960;
+    int                pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
+    int                virtualPieces;
+    Bitboard           promotedPieces;
+    void               add_to_hand(Piece pc);
+    void               remove_from_hand(Piece pc);
+    void               drop_piece(Piece pc_hand, Piece pc_drop, Square s);
+    void               undrop_piece(Piece pc_hand, Square s);
+    Bitboard           find_drop_region(Direction dir, Square s, Bitboard occupied) const;
 };
 
 std::ostream& operator<<(std::ostream& os, const Position& pos);
@@ -745,8 +747,8 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
                 while (b2)
                 {
                     Square s = pop_lsb(b2);
-                    if (!(attacks_bb(c, QUEEN, s, board_bb() & ~pieces(~c))
-                          & ~PseudoAttacks[c][KING][s] & pieces(c)))
+                    if (!(attacks_bb(*tables, c, QUEEN, s, board_bb() & ~pieces(~c))
+                          & ~BaseTables.PseudoAttacks[c][KING][s] & pieces(c)))
                         b ^= s;
                 }
             }
@@ -1259,10 +1261,10 @@ inline Square Position::castling_rook_square(CastlingRights cr) const {
 
 inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
     if (var->fastAttacks || var->fastAttacks2)
-        return attacks_bb(c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
+        return attacks_bb(*tables, c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
 
     PieceType movePt = pt == KING ? king_type() : pt;
-    Bitboard  b      = attacks_bb(c, movePt, s, byTypeBB[ALL_PIECES]);
+    Bitboard  b      = attacks_bb(*tables, c, movePt, s, byTypeBB[ALL_PIECES]);
     // Xiangqi soldier
     if (pt == SOLDIER && !(promoted_soldiers(c) & s))
         b &= file_bb(file_of(s));
@@ -1270,7 +1272,7 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
     if (pt == JANGGI_CANNON)
     {
         b &= ~pieces(pt);
-        b &= attacks_bb(c, pt, s, pieces() ^ pieces(pt));
+        b &= attacks_bb(*tables, c, pt, s, pieces() ^ pieces(pt));
     }
     // Janggi palace moves
     if (diagonal_lines() & s)
@@ -1280,7 +1282,7 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
                            : movePt == ROOK    ? BISHOP
                                                : NO_PIECE_TYPE;
         if (diagType)
-            b |= attacks_bb(c, diagType, s, pieces()) & diagonal_lines();
+            b |= attacks_bb(*tables, c, diagType, s, pieces()) & diagonal_lines();
         else if (movePt == JANGGI_CANNON)
             b |= rider_attacks_bb<RIDER_CANNON_DIAG>(s, pieces())
                & rider_attacks_bb<RIDER_CANNON_DIAG>(s, pieces() ^ pieces(pt)) & ~pieces(pt)
@@ -1291,13 +1293,13 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
 
 inline Bitboard Position::moves_from(Color c, PieceType pt, Square s) const {
     if (var->fastAttacks || var->fastAttacks2)
-        return moves_bb(c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
+        return moves_bb(*tables, c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
 
     PieceType movePt = pt == KING ? king_type() : pt;
-    Bitboard  b      = moves_bb(c, movePt, s, byTypeBB[ALL_PIECES]);
+    Bitboard  b      = moves_bb(*tables, c, movePt, s, byTypeBB[ALL_PIECES]);
     // Add initial moves
     if (double_step_region(c) & s)
-        b |= moves_bb<true>(c, movePt, s, byTypeBB[ALL_PIECES]);
+        b |= moves_bb<true>(*tables, c, movePt, s, byTypeBB[ALL_PIECES]);
     // Xiangqi soldier
     if (pt == SOLDIER && !(promoted_soldiers(c) & s))
         b &= file_bb(file_of(s));
@@ -1305,7 +1307,7 @@ inline Bitboard Position::moves_from(Color c, PieceType pt, Square s) const {
     if (pt == JANGGI_CANNON)
     {
         b &= ~pieces(pt);
-        b &= attacks_bb(c, pt, s, pieces() ^ pieces(pt));
+        b &= attacks_bb(*tables, c, pt, s, pieces() ^ pieces(pt));
     }
     // Janggi palace moves
     if (diagonal_lines() & s)
@@ -1315,7 +1317,7 @@ inline Bitboard Position::moves_from(Color c, PieceType pt, Square s) const {
                            : movePt == ROOK    ? BISHOP
                                                : NO_PIECE_TYPE;
         if (diagType)
-            b |= attacks_bb(c, diagType, s, pieces()) & diagonal_lines();
+            b |= attacks_bb(*tables, c, diagType, s, pieces()) & diagonal_lines();
         else if (movePt == JANGGI_CANNON)
             b |= rider_attacks_bb<RIDER_CANNON_DIAG>(s, pieces())
                & rider_attacks_bb<RIDER_CANNON_DIAG>(s, pieces() ^ pieces(pt)) & ~pieces(pt)
