@@ -47,6 +47,12 @@ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp evaluate.cpp main.cpp 
 
 OBJS = $(notdir $(SRCS:.cpp=.o))
 
+# Rules library, see fairystockfish.h. Its object files have a prefix, since they are built
+# with other options than the ones of the engine.
+LIB = libfairystockfish.a
+LIB_SRCS = fairystockfish.cpp $(filter-out main.cpp, $(SRCS))
+LIB_OBJS = $(addprefix lib_, $(notdir $(LIB_SRCS:.cpp=.o)))
+
 VPATH = syzygy:nnue:nnue/features
 
 ### Establish the operating system name
@@ -643,7 +649,10 @@ endif
 ### 3.8 Link Time Optimization
 ### This is a mix of compile and link time options because the lto link phase
 ### needs access to the optimization flags.
-ifeq ($(optimize),yes)
+### The library is built without it, so that it can be used with any linker.
+ifeq ($(lib),yes)
+	CXXFLAGS += -fPIC -fno-lto
+else ifeq ($(optimize),yes)
 ifeq ($(debug), no)
 	ifeq ($(comp),clang)
 		CXXFLAGS += -flto
@@ -707,6 +716,7 @@ help:
 	@echo "help                    > Display architecture details"
 	@echo "build                   > Standard build"
 	@echo "net                     > Download the default nnue net"
+	@echo "lib                     > Static library with the C++ API (fairystockfish.h)"
 	@echo "profile-build           > Faster build (with profile-guided optimization)"
 	@echo "strip                   > Strip executable"
 	@echo "install                 > Install executable"
@@ -776,12 +786,16 @@ else
 endif
 
 
-.PHONY: help build profile-build strip install clean net objclean profileclean \
+.PHONY: help build lib profile-build strip install clean net objclean profileclean \
         config-sanity icc-profile-use icc-profile-make gcc-profile-use gcc-profile-make \
         clang-profile-use clang-profile-make
 
 build: $(load_net) config-sanity
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) all
+
+lib:
+	@rm -f $(LIB) $(LIB_OBJS)
+	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) lib=yes $(LIB)
 
 profile-build: $(load_net) config-sanity objclean profileclean
 	@echo ""
@@ -846,7 +860,7 @@ net:
 
 # clean binaries and objects
 objclean:
-	@rm -f $(EXE) *.o ./syzygy/*.o ./nnue/*.o ./nnue/features/*.o
+	@rm -f $(EXE) $(LIB) *.o ./syzygy/*.o ./nnue/*.o ./nnue/features/*.o
 
 # clean auxiliary profiling files
 profileclean:
@@ -927,6 +941,12 @@ config-sanity: $(load_net)
 
 $(EXE): $(OBJS)
 	+$(CXX) -o $@ $(OBJS) $(LDFLAGS)
+
+$(LIB): $(LIB_OBJS)
+	$(AR) rcs $@ $(LIB_OBJS)
+
+lib_%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 clang-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
