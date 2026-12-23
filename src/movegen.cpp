@@ -53,7 +53,8 @@ ExtMove* make_move_and_gating(const Position& pos,
             b ^= pos.capture_square(to);
 
         if (pos.walling_rule() == ARROW)
-            b &= moves_bb(us, type_of(pos.piece_on(from)), to, pos.pieces() ^ from);
+            b &= moves_bb(pos.piece_tables(), us, type_of(pos.piece_on(from)), to,
+                          pos.pieces() ^ from);
 
         //Any current or future wall variant must follow the walling region rule if set:
         b &= pos.walling_region(us);
@@ -255,7 +256,8 @@ ExtMove* generate_pawn_moves(const Position& pos, ExtMove* moveList, Bitboard ta
                 while (b)
                 {
                     Square to = pop_lsb(b);
-                    if (!(attacks_bb(Us, pt, to, pos.pieces() ^ from) & pos.pieces(Them)))
+                    if (!(attacks_bb(pos.piece_tables(), Us, pt, to, pos.pieces() ^ from)
+                          & pos.pieces(Them)))
                         *moveList++ = make<PROMOTION>(from, to, pt);
                 }
             }
@@ -420,7 +422,8 @@ ExtMove* generate_all(const Position& pos, ExtMove* moveList) {
                 target = ~pos.pieces(Us);
             // Leaper attacks can not be blocked
             Square checksq = lsb(pos.checkers());
-            if (LeaperAttacks[~Us][type_of(pos.piece_on(checksq))][checksq] & pos.square<KING>(Us))
+            if (pos.piece_tables().LeaperAttacks[~Us][type_of(pos.piece_on(checksq))][checksq]
+                & pos.square<KING>(Us))
                 target = pos.checkers();
         }
 
@@ -454,7 +457,7 @@ ExtMove* generate_all(const Position& pos, ExtMove* moveList) {
             if (Type != EVASIONS && (pos.pieces(Us, KING) & pos.gates(Us)))
             {
                 Square   from = pos.square<KING>(Us);
-                Bitboard b    = PseudoAttacks[WHITE][KNIGHT][from]
+                Bitboard b    = BaseTables.PseudoAttacks[WHITE][KNIGHT][from]
                            & rank_bb(rank_of(from + (Us == WHITE ? NORTH : SOUTH))) & target
                            & ~pos.pieces();
                 while (b)
