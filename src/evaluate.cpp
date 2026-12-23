@@ -1602,8 +1602,12 @@ namespace {
             + passed< WHITE>() - passed< BLACK>()
             + variant<WHITE>() - variant<BLACK>();
 
-    // Territory if walls stay on the board (a duck moves, so it does not wall off squares)
-    if (pos.walling_rule() != NO_WALLING && pos.walling_rule() != DUCK)
+    // Territory if walls stay on the board and the goal is to leave the opponent without moves
+    // (a side without moves loses, and there is no king to mate or piece to capture instead)
+    if (   pos.walling_rule() != NO_WALLING
+        && pos.variant()->stalemateValue < VALUE_DRAW
+        && !(pos.piece_types() & KING)
+        && !pos.extinction_piece_types())
     {
         int t = Territory * territory(pos);
         score += make_score(t, t);
