@@ -30,6 +30,7 @@
 #include "tt.h"
 #include "uci.h"
 #include "variant.h"
+#include "fixed.h"
 #include "syzygy/tbprobe.h"
 
 using std::string;
@@ -54,6 +55,12 @@ std::set<string> standard_variants = {
 // The variant the global piece tables are currently built for. Rebuilding them is
 // expensive, so skip it when the requested variant is already the active one.
 static const Variant* currentVariant = nullptr;
+
+#ifdef FIXED_VARIANT
+static const char* DefaultVariant = FixedVariant::Name;
+#else
+static const char* DefaultVariant = "chess";
+#endif
 
 void init_variant(const Variant* v) {
     if (v == currentVariant)
@@ -102,6 +109,14 @@ void on_variant_set(const Option& o) {
     Tablebases::init(Options["SyzygyPath"]);
 }
 void on_variant_change(const Option& o) {
+#ifdef FIXED_VARIANT
+    if (const char* rule = fixed_variant_mismatch(variants.find(o)->second))
+    {
+        std::cerr << "Fatal: binary is compiled for variant " << FixedVariant::Name << " only, "
+                  << std::string(o) << " differs in " << rule << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+#endif
     // Variant initialization
     on_variant_set(o);
 
@@ -209,7 +224,7 @@ void init(OptionsMap& o) {
     o["Slow Mover"] << Option(100, 10, 1000);
     o["nodestime"] << Option(0, 0, 10000);
     o["UCI_Chess960"] << Option(false);
-    o["UCI_Variant"] << Option("chess", variants.get_keys(), on_variant_change);
+    o["UCI_Variant"] << Option(DefaultVariant, variants.get_keys(), on_variant_change);
     o["UCI_AnalyseMode"] << Option(false);
     o["UCI_LimitStrength"] << Option(false);
     o["UCI_Elo"] << Option(1350, 500, 2850);

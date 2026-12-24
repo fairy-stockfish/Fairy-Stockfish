@@ -42,7 +42,7 @@ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp evaluate.cpp main.cpp 
 	material.cpp misc.cpp movegen.cpp movepick.cpp pawns.cpp position.cpp psqt.cpp \
 	search.cpp thread.cpp timeman.cpp tt.cpp uci.cpp ucioption.cpp tune.cpp syzygy/tbprobe.cpp \
 	nnue/evaluate_nnue.cpp nnue/features/half_ka_v2.cpp \
-	partner.cpp parser.cpp piece.cpp variant.cpp xboard.cpp \
+	partner.cpp parser.cpp piece.cpp variant.cpp fixed.cpp xboard.cpp \
 	nnue/features/half_ka_v2_variants.cpp
 
 OBJS = $(notdir $(SRCS:.cpp=.o))
@@ -95,6 +95,7 @@ endif
 
 ### 2.1. General and architecture defaults
 largeboards = no
+fixedvariant = no
 precomputedmagics = yes
 nnue = no
 load_net = $(if $(filter $(nnue),yes),net)
@@ -332,6 +333,11 @@ LDFLAGS += $(EXTRALDFLAGS)
 
 # Ignore warning due to missing profile information from unused NNUE features
 CXXFLAGS += -Wno-profile-instr-out-of-date
+
+# Compile the rules of fixed_variant.h (see "export_variant") into the binary
+ifeq ($(fixedvariant),yes)
+	CXXFLAGS += -DFIXED_VARIANT
+endif
 
 # Compile version with support for large board variants
 # Use precomputed magics by default if pext is not available

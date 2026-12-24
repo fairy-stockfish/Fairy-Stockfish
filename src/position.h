@@ -30,6 +30,7 @@
 #include "psqt.h"
 #include "types.h"
 #include "variant.h"
+#include "fixed.h"
 #include "movegen.h"
 
 #include "nnue/nnue_accumulator.h"
@@ -411,42 +412,42 @@ inline const Variant* Position::variant() const {
 
 inline Rank Position::max_rank() const {
     assert(var != nullptr);
-    return var->maxRank;
+    return RULE(maxRank);
 }
 
 inline File Position::max_file() const {
     assert(var != nullptr);
-    return var->maxFile;
+    return RULE(maxFile);
 }
 
 inline int Position::ranks() const {
     assert(var != nullptr);
-    return var->maxRank + 1;
+    return RULE(maxRank) + 1;
 }
 
 inline int Position::files() const {
     assert(var != nullptr);
-    return var->maxFile + 1;
+    return RULE(maxFile) + 1;
 }
 
 inline bool Position::two_boards() const {
     assert(var != nullptr);
-    return var->twoBoards;
+    return RULE(twoBoards);
 }
 
 inline Bitboard Position::board_bb() const {
     assert(var != nullptr);
-    return var->boardBB & ~st->wallSquares;
+    return RULE(boardBB) & ~st->wallSquares;
 }
 
 inline Bitboard Position::board_bb(Color c, PieceType pt) const {
     assert(var != nullptr);
-    return var->mobilityRegion[c][pt] ? var->mobilityRegion[c][pt] & board_bb() : board_bb();
+    return RULE(mobilityRegion)[c][pt] ? RULE(mobilityRegion)[c][pt] & board_bb() : board_bb();
 }
 
 inline PieceSet Position::piece_types() const {
     assert(var != nullptr);
-    return var->pieceTypes;
+    return RULE(pieceTypes);
 }
 
 inline const std::string& Position::piece_to_char() const {
@@ -461,7 +462,7 @@ inline const std::string& Position::piece_to_char_synonyms() const {
 
 inline Bitboard Position::promotion_zone(Color c) const {
     assert(var != nullptr);
-    return var->promotionRegion[c];
+    return RULE(promotionRegion)[c];
 }
 
 inline Square Position::promotion_square(Color c, Square s) const {
@@ -472,129 +473,129 @@ inline Square Position::promotion_square(Color c, Square s) const {
 
 inline PieceType Position::main_promotion_pawn_type(Color c) const {
     assert(var != nullptr);
-    return var->mainPromotionPawnType[c];
+    return RULE(mainPromotionPawnType)[c];
 }
 
 inline PieceSet Position::promotion_piece_types(Color c) const {
     assert(var != nullptr);
-    return var->promotionPieceTypes[c];
+    return RULE(promotionPieceTypes)[c];
 }
 
 inline bool Position::sittuyin_promotion() const {
     assert(var != nullptr);
-    return var->sittuyinPromotion;
+    return RULE(sittuyinPromotion);
 }
 
 inline int Position::promotion_limit(PieceType pt) const {
     assert(var != nullptr);
-    return var->promotionLimit[pt];
+    return RULE(promotionLimit)[pt];
 }
 
 inline PieceType Position::promoted_piece_type(PieceType pt) const {
     assert(var != nullptr);
-    return var->promotedPieceType[pt];
+    return RULE(promotedPieceType)[pt];
 }
 
 inline bool Position::piece_promotion_on_capture() const {
     assert(var != nullptr);
-    return var->piecePromotionOnCapture;
+    return RULE(piecePromotionOnCapture);
 }
 
 inline bool Position::mandatory_pawn_promotion() const {
     assert(var != nullptr);
-    return var->mandatoryPawnPromotion;
+    return RULE(mandatoryPawnPromotion);
 }
 
 inline bool Position::mandatory_piece_promotion() const {
     assert(var != nullptr);
-    return var->mandatoryPiecePromotion;
+    return RULE(mandatoryPiecePromotion);
 }
 
 inline bool Position::piece_demotion() const {
     assert(var != nullptr);
-    return var->pieceDemotion;
+    return RULE(pieceDemotion);
 }
 
 inline bool Position::blast_on_capture() const {
     assert(var != nullptr);
-    return var->blastOnCapture;
+    return RULE(blastOnCapture);
 }
 
 inline PieceSet Position::blast_immune_types() const {
     assert(var != nullptr);
-    return var->blastImmuneTypes;
+    return RULE(blastImmuneTypes);
 }
 
 inline PieceSet Position::mutually_immune_types() const {
     assert(var != nullptr);
-    return var->mutuallyImmuneTypes;
+    return RULE(mutuallyImmuneTypes);
 }
 
 inline EndgameEval Position::endgame_eval() const {
     assert(var != nullptr);
-    return !count_in_hand(ALL_PIECES) && (var->endgameEval != EG_EVAL_CHESS || count<KING>() == 2)
-           ? var->endgameEval
+    return !count_in_hand(ALL_PIECES) && (RULE(endgameEval) != EG_EVAL_CHESS || count<KING>() == 2)
+           ? RULE(endgameEval)
            : NO_EG_EVAL;
 }
 
 inline Bitboard Position::double_step_region(Color c) const {
     assert(var != nullptr);
-    return var->doubleStepRegion[c];
+    return RULE(doubleStepRegion)[c];
 }
 
 inline Bitboard Position::triple_step_region(Color c) const {
     assert(var != nullptr);
-    return var->tripleStepRegion[c];
+    return RULE(tripleStepRegion)[c];
 }
 
 inline bool Position::castling_enabled() const {
     assert(var != nullptr);
-    return var->castling;
+    return RULE(castling);
 }
 
 inline bool Position::castling_dropped_piece() const {
     assert(var != nullptr);
-    return var->castlingDroppedPiece;
+    return RULE(castlingDroppedPiece);
 }
 
 inline File Position::castling_kingside_file() const {
     assert(var != nullptr);
-    return var->castlingKingsideFile;
+    return RULE(castlingKingsideFile);
 }
 
 inline File Position::castling_queenside_file() const {
     assert(var != nullptr);
-    return var->castlingQueensideFile;
+    return RULE(castlingQueensideFile);
 }
 
 inline Rank Position::castling_rank(Color c) const {
     assert(var != nullptr);
-    return relative_rank(c, var->castlingRank, max_rank());
+    return relative_rank(c, RULE(castlingRank), max_rank());
 }
 
 inline File Position::castling_king_file() const {
     assert(var != nullptr);
-    return var->castlingKingFile;
+    return RULE(castlingKingFile);
 }
 
 inline PieceType Position::castling_king_piece(Color c) const {
     assert(var != nullptr);
-    return var->castlingKingPiece[c];
+    return RULE(castlingKingPiece)[c];
 }
 
 inline PieceSet Position::castling_rook_pieces(Color c) const {
     assert(var != nullptr);
-    return var->castlingRookPieces[c];
+    return RULE(castlingRookPieces)[c];
 }
 
 inline PieceType Position::king_type() const {
     assert(var != nullptr);
-    return var->kingType;
+    return RULE(kingType);
 }
 
 inline PieceType Position::nnue_king() const {
     assert(var != nullptr);
-    return var->nnueKing;
+    return RULE(nnueKing);
 }
 
 inline Square Position::nnue_king_square(Color c) const {
@@ -603,7 +604,7 @@ inline Square Position::nnue_king_square(Color c) const {
 
 inline bool Position::nnue_use_pockets() const {
     assert(var != nullptr);
-    return var->nnueUsePockets;
+    return RULE(nnueUsePockets);
 }
 
 inline bool Position::nnue_applicable() const {
@@ -629,32 +630,32 @@ inline int Position::nnue_king_square_index(Square ksq) const {
 
 inline bool Position::checking_permitted() const {
     assert(var != nullptr);
-    return var->checking;
+    return RULE(checking);
 }
 
 inline bool Position::free_drops() const {
     assert(var != nullptr);
-    return var->freeDrops;
+    return RULE(freeDrops);
 }
 
 inline bool Position::fast_attacks() const {
     assert(var != nullptr);
-    return var->fastAttacks;
+    return RULE(fastAttacks);
 }
 
 inline bool Position::fast_attacks2() const {
     assert(var != nullptr);
-    return var->fastAttacks2;
+    return RULE(fastAttacks2);
 }
 
 inline bool Position::drop_checks() const {
     assert(var != nullptr);
-    return var->dropChecks;
+    return RULE(dropChecks);
 }
 
 inline bool Position::must_capture() const {
     assert(var != nullptr);
-    return var->mustCapture;
+    return RULE(mustCapture);
 }
 
 inline bool Position::has_capture() const {
@@ -685,37 +686,37 @@ inline bool Position::has_capture() const {
 
 inline bool Position::must_drop() const {
     assert(var != nullptr);
-    return var->mustDrop;
+    return RULE(mustDrop);
 }
 
 inline bool Position::piece_drops() const {
     assert(var != nullptr);
-    return var->pieceDrops;
+    return RULE(pieceDrops);
 }
 
 inline bool Position::drop_loop() const {
     assert(var != nullptr);
-    return var->dropLoop;
+    return RULE(dropLoop);
 }
 
 inline bool Position::captures_to_hand() const {
     assert(var != nullptr);
-    return var->capturesToHand;
+    return RULE(capturesToHand);
 }
 
 inline bool Position::first_rank_pawn_drops() const {
     assert(var != nullptr);
-    return var->firstRankPawnDrops;
+    return RULE(firstRankPawnDrops);
 }
 
 inline EnclosingRule Position::enclosing_drop() const {
     assert(var != nullptr);
-    return var->enclosingDrop;
+    return RULE(enclosingDrop);
 }
 
 inline Bitboard Position::drop_region(Color c) const {
     assert(var != nullptr);
-    return var->dropRegion[c];
+    return RULE(dropRegion)[c];
 }
 
 inline Bitboard Position::drop_region(Color c, PieceType pt) const {
@@ -724,7 +725,7 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
     // Pawns on back ranks
     if (pt == PAWN)
     {
-        if (!var->promotionZonePawnDrops)
+        if (!RULE(promotionZonePawnDrops))
             b &= ~promotion_zone(c);
         if (!first_rank_pawn_drops())
             b &= ~rank_bb(relative_rank(c, RANK_1, max_rank()));
@@ -732,7 +733,7 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
     // Doubled shogi pawns
     if (pt == drop_no_doubled())
         for (File f = FILE_A; f <= max_file(); ++f)
-            if (popcount(file_bb(f) & pieces(c, pt)) >= var->dropNoDoubledCount)
+            if (popcount(file_bb(f) & pieces(c, pt)) >= RULE(dropNoDoubledCount))
                 b &= ~file_bb(f);
     // Sittuyin rook drops
     if (pt == ROOK && sittuyin_rook_drop())
@@ -741,8 +742,8 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
     if (enclosing_drop())
     {
         // Reversi start
-        if (var->enclosingDropStart & ~pieces())
-            b &= var->enclosingDropStart;
+        if (RULE(enclosingDropStart) & ~pieces())
+            b &= RULE(enclosingDropStart);
         else
         {
             // Filter out squares where the drop does not enclose at least one opponent's piece
@@ -825,118 +826,118 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
 
 inline bool Position::sittuyin_rook_drop() const {
     assert(var != nullptr);
-    return var->sittuyinRookDrop;
+    return RULE(sittuyinRookDrop);
 }
 
 inline bool Position::drop_opposite_colored_bishop() const {
     assert(var != nullptr);
-    return var->dropOppositeColoredBishop;
+    return RULE(dropOppositeColoredBishop);
 }
 
 inline bool Position::drop_promoted() const {
     assert(var != nullptr);
-    return var->dropPromoted;
+    return RULE(dropPromoted);
 }
 
 inline PieceType Position::drop_no_doubled() const {
     assert(var != nullptr);
-    return var->dropNoDoubled;
+    return RULE(dropNoDoubled);
 }
 
 inline PieceSet Position::promotion_pawn_types(Color c) const {
     assert(var != nullptr);
-    return var->promotionPawnTypes[c];
+    return RULE(promotionPawnTypes)[c];
 }
 
 inline PieceSet Position::en_passant_types(Color c) const {
     assert(var != nullptr);
-    return var->enPassantTypes[c];
+    return RULE(enPassantTypes)[c];
 }
 
 inline bool Position::immobility_illegal() const {
     assert(var != nullptr);
-    return var->immobilityIllegal;
+    return RULE(immobilityIllegal);
 }
 
 inline bool Position::gating() const {
     assert(var != nullptr);
-    return var->gating;
+    return RULE(gating);
 }
 
 inline bool Position::walling() const {
     assert(var != nullptr);
-    return var->wallingRule != NO_WALLING;
+    return RULE(wallingRule) != NO_WALLING;
 }
 
 inline WallingRule Position::walling_rule() const {
     assert(var != nullptr);
-    return var->wallingRule;
+    return RULE(wallingRule);
 }
 
 inline bool Position::wall_or_move() const {
     assert(var != nullptr);
-    return var->wallOrMove;
+    return RULE(wallOrMove);
 }
 
 inline Bitboard Position::walling_region(Color c) const {
     assert(var != nullptr);
-    return var->wallingRegion[c];
+    return RULE(wallingRegion)[c];
 }
 
 inline bool Position::seirawan_gating() const {
     assert(var != nullptr);
-    return var->seirawanGating;
+    return RULE(seirawanGating);
 }
 
 inline bool Position::cambodian_moves() const {
     assert(var != nullptr);
-    return var->cambodianMoves;
+    return RULE(cambodianMoves);
 }
 
 inline Bitboard Position::diagonal_lines() const {
     assert(var != nullptr);
-    return var->diagonalLines;
+    return RULE(diagonalLines);
 }
 
 inline bool Position::pass(Color c) const {
     assert(var != nullptr);
-    return var->pass[c] || var->passOnStalemate[c];
+    return RULE(pass)[c] || RULE(passOnStalemate)[c];
 }
 
 inline bool Position::pass_on_stalemate(Color c) const {
     assert(var != nullptr);
-    return var->passOnStalemate[c];
+    return RULE(passOnStalemate)[c];
 }
 
 inline Bitboard Position::promoted_soldiers(Color c) const {
     assert(var != nullptr);
-    return pieces(c, SOLDIER) & zone_bb(c, var->soldierPromotionRank, max_rank());
+    return pieces(c, SOLDIER) & zone_bb(c, RULE(soldierPromotionRank), max_rank());
 }
 
 inline bool Position::makpong() const {
     assert(var != nullptr);
-    return var->makpongRule;
+    return RULE(makpongRule);
 }
 
 inline int Position::n_move_rule() const {
     assert(var != nullptr);
-    return var->nMoveRule;
+    return RULE(nMoveRule);
 }
 
 inline int Position::n_fold_rule() const {
     assert(var != nullptr);
-    return var->nFoldRule;
+    return RULE(nFoldRule);
 }
 
 inline EnclosingRule Position::flip_enclosed_pieces() const {
     assert(var != nullptr);
-    return var->flipEnclosedPieces;
+    return RULE(flipEnclosedPieces);
 }
 
 inline Value Position::stalemate_value(int ply) const {
     assert(var != nullptr);
     // Check for checkmate of pseudo-royal pieces
-    if (var->extinctionPseudoRoyal)
+    if (RULE(extinctionPseudoRoyal))
     {
         Bitboard pseudoRoyals       = st->pseudoRoyals & pieces(sideToMove);
         Bitboard pseudoRoyalsTheirs = st->pseudoRoyals & pieces(~sideToMove);
@@ -945,10 +946,10 @@ inline Value Position::stalemate_value(int ply) const {
             Square sr = pop_lsb(pseudoRoyals);
             if (!(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
                 && attackers_to(sr, ~sideToMove))
-                return convert_mate_value(var->checkmateValue, ply);
+                return convert_mate_value(RULE(checkmateValue), ply);
         }
         // Look for duple check
-        if (var->dupleCheck)
+        if (RULE(dupleCheck))
         {
             Bitboard pseudoRoyalCandidates = st->pseudoRoyalCandidates & pieces(sideToMove);
             bool     allCheck              = bool(pseudoRoyalCandidates);
@@ -961,18 +962,18 @@ inline Value Position::stalemate_value(int ply) const {
                     allCheck = false;
             }
             if (allCheck)
-                return convert_mate_value(var->checkmateValue, ply);
+                return convert_mate_value(RULE(checkmateValue), ply);
         }
     }
-    Value result = var->stalemateValue;
+    Value result = RULE(stalemateValue);
     // Is piece count used to determine stalemate result?
-    if (var->stalematePieceCount)
+    if (RULE(stalematePieceCount))
     {
         int c  = count<ALL_PIECES>(sideToMove) - count<ALL_PIECES>(~sideToMove);
-        result = c == 0 ? VALUE_DRAW : c < 0 ? var->stalemateValue : -var->stalemateValue;
+        result = c == 0 ? VALUE_DRAW : c < 0 ? RULE(stalemateValue) : -RULE(stalemateValue);
     }
     // Apply material counting
-    if (result == VALUE_DRAW && var->materialCounting)
+    if (result == VALUE_DRAW && RULE(materialCounting))
         result = material_counting_result();
     return convert_mate_value(result, ply);
 }
@@ -980,13 +981,13 @@ inline Value Position::stalemate_value(int ply) const {
 inline Value Position::checkmate_value(int ply) const {
     assert(var != nullptr);
     // Check for illegal mate by shogi pawn drop
-    if (var->shogiPawnDropMateIllegal && !(checkers() & ~pieces(SHOGI_PAWN)) && !st->capturedPiece
+    if (RULE(shogiPawnDropMateIllegal) && !(checkers() & ~pieces(SHOGI_PAWN)) && !st->capturedPiece
         && st->pliesFromNull > 0 && (st->materialKey != st->previous->materialKey))
     {
         return mate_in(ply);
     }
     // Check for shatar mate rule
-    if (var->shatarMateRule)
+    if (RULE(shatarMateRule))
     {
         // Mate by knight is illegal
         if (!(checkers() & ~pieces(KNIGHT)))
@@ -997,7 +998,7 @@ inline Value Position::checkmate_value(int ply) const {
         {
             // Return mate score if there is at least one shak in series of checks
             if (stp->shak)
-                return convert_mate_value(var->checkmateValue, ply);
+                return convert_mate_value(RULE(checkmateValue), ply);
 
             if (stp->pliesFromNull < 2)
                 break;
@@ -1008,7 +1009,7 @@ inline Value Position::checkmate_value(int ply) const {
         return VALUE_DRAW;
     }
     // Checkmate using virtual pieces
-    if (two_boards() && var->checkmateValue < VALUE_ZERO)
+    if (two_boards() && RULE(checkmateValue) < VALUE_ZERO)
     {
         Value virtualMaterial = VALUE_ZERO;
         for (PieceSet ps = piece_types(); ps;)
@@ -1021,78 +1022,78 @@ inline Value Position::checkmate_value(int ply) const {
             return -VALUE_VIRTUAL_MATE + virtualMaterial / 20 + ply;
     }
     // Return mate value
-    return convert_mate_value(var->checkmateValue, ply);
+    return convert_mate_value(RULE(checkmateValue), ply);
 }
 
 inline Value Position::extinction_value(int ply) const {
     assert(var != nullptr);
-    return convert_mate_value(var->extinctionValue, ply);
+    return convert_mate_value(RULE(extinctionValue), ply);
 }
 
 inline bool Position::extinction_claim() const {
     assert(var != nullptr);
-    return var->extinctionClaim;
+    return RULE(extinctionClaim);
 }
 
 inline PieceSet Position::extinction_piece_types() const {
     assert(var != nullptr);
-    return var->extinctionPieceTypes;
+    return RULE(extinctionPieceTypes);
 }
 
 inline bool Position::extinction_single_piece() const {
     assert(var != nullptr);
-    return var->extinctionValue == -VALUE_MATE
-        && (var->extinctionPieceTypes & ~piece_set(ALL_PIECES));
+    return RULE(extinctionValue) == -VALUE_MATE
+        && (RULE(extinctionPieceTypes) & ~piece_set(ALL_PIECES));
 }
 
 inline int Position::extinction_piece_count() const {
     assert(var != nullptr);
-    return var->extinctionPieceCount;
+    return RULE(extinctionPieceCount);
 }
 
 inline int Position::extinction_opponent_piece_count() const {
     assert(var != nullptr);
-    return var->extinctionOpponentPieceCount;
+    return RULE(extinctionOpponentPieceCount);
 }
 
 inline bool Position::extinction_pseudo_royal() const {
     assert(var != nullptr);
-    return var->extinctionPseudoRoyal;
+    return RULE(extinctionPseudoRoyal);
 }
 
 inline PieceType Position::flag_piece(Color c) const {
     assert(var != nullptr);
-    return var->flagPiece[c];
+    return RULE(flagPiece)[c];
 }
 
 inline Bitboard Position::flag_region(Color c) const {
     assert(var != nullptr);
-    return var->flagRegion[c];
+    return RULE(flagRegion)[c];
 }
 
 inline bool Position::flag_move() const {
     assert(var != nullptr);
-    return var->flagMove;
+    return RULE(flagMove);
 }
 
 inline bool Position::flag_reached(Color c) const {
     assert(var != nullptr);
     bool simpleResult = (flag_region(c) & pieces(c, flag_piece(c)))
-                     && (popcount(flag_region(c) & pieces(c, flag_piece(c))) >= var->flagPieceCount
-                         || (var->flagPieceBlockedWin && !(flag_region(c) & ~pieces())));
+                     && (popcount(flag_region(c) & pieces(c, flag_piece(c))) >= RULE(flagPieceCount)
+                         || (RULE(flagPieceBlockedWin) && !(flag_region(c) & ~pieces())));
 
     // When flagPieceSafe and flagMove are combined, it means that only unsafe pieces cause an extra move
-    if (simpleResult && var->flagPieceSafe && (!flag_move() || c == ~sideToMove))
+    if (simpleResult && RULE(flagPieceSafe) && (!flag_move() || c == ~sideToMove))
     {
         Bitboard piecesInFlagZone = flag_region(c) & pieces(c, flag_piece(c));
         int      potentialPieces  = popcount(piecesInFlagZone);
         // Extra pieces in the flag zone may be unsafe as long as enough safe pieces remain
-        if (potentialPieces >= var->flagPieceCount)
+        if (potentialPieces >= RULE(flagPieceCount))
         {
             while (piecesInFlagZone)
                 if (attackers_to(pop_lsb(piecesInFlagZone), ~c))
                     --potentialPieces;
-            if (potentialPieces < var->flagPieceCount)
+            if (potentialPieces < RULE(flagPieceCount))
                 return false;
         }
     }
@@ -1101,30 +1102,30 @@ inline bool Position::flag_reached(Color c) const {
 
 inline bool Position::check_counting() const {
     assert(var != nullptr);
-    return var->checkCounting;
+    return RULE(checkCounting);
 }
 
 inline int Position::connect_n() const {
     assert(var != nullptr);
-    return var->connectN;
+    return RULE(connectN);
 }
 
 inline PieceSet Position::connect_piece_types() const {
     assert(var != nullptr);
-    return var->connectPieceTypesTrimmed;
+    return RULE(connectPieceTypesTrimmed);
 }
 
 inline bool Position::connect_horizontal() const {
     assert(var != nullptr);
-    return var->connectHorizontal;
+    return RULE(connectHorizontal);
 }
 inline bool Position::connect_vertical() const {
     assert(var != nullptr);
-    return var->connectVertical;
+    return RULE(connectVertical);
 }
 inline bool Position::connect_diagonal() const {
     assert(var != nullptr);
-    return var->connectDiagonal;
+    return RULE(connectDiagonal);
 }
 
 inline const std::vector<Direction>& Position::getConnectDirections() const {
@@ -1134,24 +1135,24 @@ inline const std::vector<Direction>& Position::getConnectDirections() const {
 
 inline int Position::connect_nxn() const {
     assert(var != nullptr);
-    return var->connectNxN;
+    return RULE(connectNxN);
 }
 
 inline int Position::collinear_n() const {
     assert(var != nullptr);
-    return var->collinearN;
+    return RULE(collinearN);
 }
 
 inline CheckCount Position::checks_remaining(Color c) const { return st->checksRemaining[c]; }
 
 inline MaterialCounting Position::material_counting() const {
     assert(var != nullptr);
-    return var->materialCounting;
+    return RULE(materialCounting);
 }
 
 inline CountingRule Position::counting_rule() const {
     assert(var != nullptr);
-    return var->countingRule;
+    return RULE(countingRule);
 }
 
 inline bool Position::is_immediate_game_end() const {
@@ -1271,7 +1272,7 @@ inline Square Position::castling_rook_square(CastlingRights cr) const {
 }
 
 inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
-    if (var->fastAttacks || var->fastAttacks2)
+    if (RULE(fastAttacks) || RULE(fastAttacks2))
         return attacks_bb(c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
 
     PieceType movePt = pt == KING ? king_type() : pt;
@@ -1303,7 +1304,7 @@ inline Bitboard Position::attacks_from(Color c, PieceType pt, Square s) const {
 }
 
 inline Bitboard Position::moves_from(Color c, PieceType pt, Square s) const {
-    if (var->fastAttacks || var->fastAttacks2)
+    if (RULE(fastAttacks) || RULE(fastAttacks2))
         return moves_bb(c, pt, s, byTypeBB[ALL_PIECES]) & board_bb();
 
     PieceType movePt = pt == KING ? king_type() : pt;
@@ -1552,7 +1553,7 @@ inline Value Position::material_counting_result() const {
     };
     int   materialCount;
     Value result;
-    switch (var->materialCounting)
+    switch (RULE(materialCounting))
     {
     case JANGGI_MATERIAL :
         materialCount = weight_count(ROOK, 13) + weight_count(JANGGI_CANNON, 7)
@@ -1579,7 +1580,7 @@ inline Value Position::material_counting_result() const {
 }
 
 inline void Position::add_to_hand(Piece pc) {
-    if (variant()->freeDrops)
+    if (RULE(freeDrops))
         return;
     pieceCountInHand[color_of(pc)][type_of(pc)]++;
     pieceCountInHand[color_of(pc)][ALL_PIECES]++;
@@ -1587,7 +1588,7 @@ inline void Position::add_to_hand(Piece pc) {
 }
 
 inline void Position::remove_from_hand(Piece pc) {
-    if (variant()->freeDrops)
+    if (RULE(freeDrops))
         return;
     pieceCountInHand[color_of(pc)][type_of(pc)]--;
     pieceCountInHand[color_of(pc)][ALL_PIECES]--;
@@ -1595,7 +1596,7 @@ inline void Position::remove_from_hand(Piece pc) {
 }
 
 inline void Position::drop_piece(Piece pc_hand, Piece pc_drop, Square s) {
-    assert(can_drop(color_of(pc_hand), type_of(pc_hand)) || var->twoBoards);
+    assert(can_drop(color_of(pc_hand), type_of(pc_hand)) || RULE(twoBoards));
     put_piece(pc_drop, s, pc_drop != pc_hand, pc_drop != pc_hand ? pc_hand : NO_PIECE);
     remove_from_hand(pc_hand);
     virtualPieces += (pieceCountInHand[color_of(pc_hand)][type_of(pc_hand)] < 0);
@@ -1606,11 +1607,11 @@ inline void Position::undrop_piece(Piece pc_hand, Square s) {
     remove_piece(s);
     board[s] = NO_PIECE;
     add_to_hand(pc_hand);
-    assert(can_drop(color_of(pc_hand), type_of(pc_hand)) || var->twoBoards);
+    assert(can_drop(color_of(pc_hand), type_of(pc_hand)) || RULE(twoBoards));
 }
 
 inline bool Position::can_drop(Color c, PieceType pt) const {
-    return variant()->freeDrops || count_in_hand(c, pt) > 0;
+    return RULE(freeDrops) || count_in_hand(c, pt) > 0;
 }
 
 }  // namespace Stockfish

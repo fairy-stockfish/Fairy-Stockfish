@@ -32,6 +32,7 @@
 #include "tt.h"
 #include "uci.h"
 #include "xboard.h"
+#include "fixed.h"
 #include "syzygy/tbprobe.h"
 
 using namespace std;
@@ -390,6 +391,9 @@ void UCI::loop(int argc, char* argv[]) {
               : CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE ? "minixiangqi"
 #endif
                                                                           : "chess");
+#ifdef FIXED_VARIANT
+            defaultVariant = FixedVariant::Name;
+#endif
             Options["UCI_Variant"].set_default(defaultVariant);
             // The XBoard state machine sets up its position without a thread
             if (CurrentProtocol == XBOARD)
@@ -427,6 +431,12 @@ void UCI::loop(int argc, char* argv[]) {
 
         // Additional custom non-UCI commands, mainly for debugging.
         // Do not use these commands during a search!
+        else if (token == "export_variant")
+        {
+            is >> token;
+            if (variants.find(token) != variants.end())
+                export_variant(variants.find(token)->second, token, std::cout);
+        }
         else if (token == "flip")
             pos.flip();
         else if (token == "bench")
