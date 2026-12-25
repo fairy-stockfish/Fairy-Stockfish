@@ -602,34 +602,87 @@ void Position::set_castling_right(Color c, Square rfrom) {
 }
 
 
-// Sets king attacks to detect if a move gives check
-void Position::set_check_info() const {
+// Sets the pinned pieces and pinners of both kings.
+// It does not depend on the side to move.
+void Position::set_blockers() const {
 
     st->blockersForKing[WHITE] = slider_blockers(
       pieces(BLACK), count<KING>(WHITE) ? square<KING>(WHITE) : SQ_NONE, st->pinners[BLACK], BLACK);
     st->blockersForKing[BLACK] = slider_blockers(
       pieces(WHITE), count<KING>(BLACK) ? square<KING>(BLACK) : SQ_NONE, st->pinners[WHITE], WHITE);
+}
+
+
+// Sets king attacks to detect if a move gives check.
+// The blockers have to be up to date, see set_blockers().
+void Position::set_check_info() const {
 
     Square ksq = count<KING>(~sideToMove) ? square<KING>(~sideToMove) : SQ_NONE;
 
     // For unused piece types, the check squares are left uninitialized
     st->nonSlidingRiders = 0;
-    for (PieceSet ps = piece_types(); ps;)
+    if (var->fastAttacks || var->fastAttacks2)
     {
-        PieceType pt     = pop_lsb(ps);
-        PieceType movePt = pt == KING ? king_type() : pt;
-        // Pieces can not give check to a king outside of their mobility region
-        st->checkSquares[pt] = ksq != SQ_NONE && (board_bb(sideToMove, pt) & ksq)
-                               ? attacks_bb(~sideToMove, movePt, ksq, pieces())
-                               : Bitboard(0);
-        // Unpromoted soldiers only attack forwards, i.e., can not give check from the rank of the king
-        if (pt == SOLDIER && ksq != SQ_NONE
-            && relative_rank(sideToMove, ksq, max_rank()) < var->soldierPromotionRank)
-            st->checkSquares[pt] &= PseudoAttacks[~sideToMove][SHOGI_PAWN][ksq];
-        // Collect special piece types that require slower check and evasion detection
-        if (AttackRiderTypes[movePt] & NON_SLIDING_RIDERS)
-            st->nonSlidingRiders |= pieces(pt);
+        // Without special riders and restricted mobility a single set of queen attacks
+        // is sufficient to determine the check squares of all piece types
+        Bitboard queenAttacks = ksq != SQ_NONE ? attacks_bb<QUEEN>(ksq, pieces()) : Bitboard(0);
+        for (PieceSet ps = piece_types(); ps;)
+        {
+            PieceType pt = pop_lsb(ps);
+            assert(!(AttackRiderTypes[pt] & NON_SLIDING_RIDERS));
+            st->checkSquares[pt] = ksq != SQ_NONE
+                                   ? LeaperAttacks[~sideToMove][pt][ksq]
+                                       | (PseudoAttacks[~sideToMove][pt][ksq] & queenAttacks)
+                                   : Bitboard(0);
+        }
     }
+    else if ((var->fastAttacksXiangqi || var->fastAttacksJanggi) && ksq != SQ_NONE)
+    {
+        auto setCheckSquares = [&](PieceType pt, Bitboard attacks) {
+            // Pieces can not give check to a king outside of their mobility region
+            const Bitboard& mobilityRegion = var->mobilityRegion[sideToMove][pt];
+            st->checkSquares[pt] =
+              !mobilityRegion || (mobilityRegion & ksq) ? attacks : Bitboard(0);
+        };
+        Bitboard cannonAttacks = rider_attacks_bb<RIDER_CANNON_H>(ksq, pieces())
+                               | rider_attacks_bb<RIDER_CANNON_V>(ksq, pieces());
+        setCheckSquares(KING, LeaperAttacks[~sideToMove][WAZIR][ksq]);
+        setCheckSquares(ROOK, attacks_bb<ROOK>(ksq, pieces()));
+        setCheckSquares(HORSE, rider_attacks_bb<RIDER_HORSE>(ksq, pieces()));
+        setCheckSquares(SOLDIER, LeaperAttacks[~sideToMove][SOLDIER][ksq]);
+        if (var->fastAttacksXiangqi)
+        {
+            setCheckSquares(CANNON, cannonAttacks);
+            setCheckSquares(ELEPHANT, rider_attacks_bb<RIDER_ELEPHANT>(ksq, pieces()));
+            setCheckSquares(FERS, LeaperAttacks[~sideToMove][FERS][ksq]);
+            st->nonSlidingRiders = pieces(HORSE) | pieces(CANNON, ELEPHANT);
+        }
+        else
+        {
+            setCheckSquares(JANGGI_CANNON, cannonAttacks);
+            setCheckSquares(JANGGI_ELEPHANT,
+                            rider_attacks_bb<RIDER_JANGGI_ELEPHANT>(ksq, pieces()));
+            setCheckSquares(WAZIR, LeaperAttacks[~sideToMove][WAZIR][ksq]);
+            st->nonSlidingRiders = pieces(HORSE) | pieces(JANGGI_CANNON, JANGGI_ELEPHANT);
+        }
+    }
+    else
+        for (PieceSet ps = piece_types(); ps;)
+        {
+            PieceType pt     = pop_lsb(ps);
+            PieceType movePt = pt == KING ? king_type() : pt;
+            // Pieces can not give check to a king outside of their mobility region
+            st->checkSquares[pt] = ksq != SQ_NONE && (board_bb(sideToMove, pt) & ksq)
+                                   ? attacks_bb(~sideToMove, movePt, ksq, pieces())
+                                   : Bitboard(0);
+            // Collect special piece types that require slower check and evasion detection
+            if (AttackRiderTypes[movePt] & NON_SLIDING_RIDERS)
+                st->nonSlidingRiders |= pieces(pt);
+        }
+    // Unpromoted soldiers only attack forwards, i.e., can not give check from the rank of the king
+    if ((piece_types() & SOLDIER) && ksq != SQ_NONE
+        && relative_rank(sideToMove, ksq, max_rank()) < var->soldierPromotionRank)
+        st->checkSquares[SOLDIER] &= PseudoAttacks[~sideToMove][SHOGI_PAWN][ksq];
     st->shak         = st->checkersBB & (byTypeBB[KNIGHT] | byTypeBB[ROOK] | byTypeBB[BERS]);
     st->bikjang      = var->bikjangRule && ksq != SQ_NONE
                        ? bool(attacks_bb(sideToMove, ROOK, ksq, pieces()) & pieces(sideToMove, KING))
@@ -700,6 +753,7 @@ void Position::set_state() const {
       count<KING>(sideToMove) ? attackers_to(square<KING>(sideToMove), ~sideToMove) : Bitboard(0);
     st->move = MOVE_NONE;
 
+    set_blockers();
     set_check_info();
 
     for (Bitboard b = pieces(); b;)
@@ -2415,6 +2469,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     }
 
     // Update king attacks used for fast check detection
+    set_blockers();
     set_check_info();
 
     // Calculate the repetition info. It is the ply distance from the previous
@@ -2648,6 +2703,7 @@ void Position::do_null_move(StateInfo& newSt, TranspositionTable& tt) {
 
     sideToMove = ~sideToMove;
 
+    // The blockers are copied from the previous state, as the board does not change
     set_check_info();
 
     st->repetition = 0;

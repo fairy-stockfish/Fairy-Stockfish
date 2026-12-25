@@ -373,6 +373,7 @@ class Position {
     // Initialization helpers (used while setting up a position)
     void set_castling_right(Color c, Square rfrom);
     void set_state() const;
+    void set_blockers() const;
     void set_check_info() const;
 
     // Other helpers
