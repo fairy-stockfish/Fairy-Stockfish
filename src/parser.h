@@ -47,8 +47,9 @@ class VariantParser {
    public:
     VariantParser(const Config& c) :
         config(c) {};
-    Variant*                        parse();
-    Variant*                        parse(Variant* v);
+    Variant* parse();
+    Variant* parse(Variant* v);
+
     const std::vector<std::string>& get_errors() const { return errors; }
 
    private:

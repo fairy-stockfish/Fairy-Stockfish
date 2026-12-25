@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -32,7 +32,6 @@
 #include "variant.h"
 #include "movegen.h"
 
-#include "nnue/nnue_accumulator.h"
 
 namespace Stockfish {
 
@@ -45,6 +44,9 @@ struct StateInfo {
     // Copied when making a move
     Key        pawnKey;
     Key        materialKey;
+    Key        lowPieceKey;
+    Key        minorPieceKey;
+    Key        nonPawnKey[COLOR_NB];
     Value      nonPawnMaterial[COLOR_NB];
     int        castlingRights;
     int        rule50;
@@ -83,10 +85,6 @@ struct StateInfo {
     bool       pass;
     Move       move;
     int        repetition;
-
-    // Used by NNUE
-    Eval::NNUE::Accumulator accumulator;
-    DirtyPiece              dirtyPiece;
 };
 
 
@@ -94,14 +92,18 @@ struct StateInfo {
 /// start position to the position just before the search starts). Needed by
 /// 'draw by repetition' detection. Use a std::deque because pointers to
 /// elements are not invalidated upon list resizing.
-typedef std::unique_ptr<std::deque<StateInfo>> StateListPtr;
+using StateListPtr = std::unique_ptr<std::deque<StateInfo>>;
 
 
 /// Position class stores information regarding the board representation as
 /// pieces, side to move, hash keys, castling info, etc. Important methods are
 /// do_move() and undo_move(), used by the search to update node info when
 /// traversing the search tree.
-class Thread;
+class TranspositionTable;
+
+namespace Search {
+class Worker;
+}
 
 class Position {
    public:
@@ -116,7 +118,7 @@ class Position {
                     const std::string& fenStr,
                     bool               isChess960,
                     StateInfo*         si,
-                    Thread*            th,
+                    Search::Worker*    th,
                     bool               sfen = false);
     Position&   set(const std::string& code, Color c, StateInfo* si);
     std::string fen(bool        sfen         = false,
@@ -163,13 +165,8 @@ class Position {
     PieceType          castling_king_piece(Color c) const;
     PieceSet           castling_rook_pieces(Color c) const;
     PieceType          king_type() const;
-    PieceType          nnue_king() const;
-    Square             nnue_king_square(Color c) const;
     bool               nnue_use_pockets() const;
     bool               nnue_applicable() const;
-    int                nnue_piece_square_index(Color perspective, Piece pc) const;
-    int                nnue_piece_hand_index(Color perspective, Piece pc) const;
-    int                nnue_king_square_index(Square ksq) const;
     bool               free_drops() const;
     bool               fast_attacks() const;
     bool               fast_attacks2() const;
@@ -289,6 +286,7 @@ class Position {
     Bitboard attackers_to(Square s, Bitboard occupied, Color c, Bitboard janggiCannons) const;
     Bitboard attacks_from(Color c, PieceType pt, Square s) const;
     Bitboard moves_from(Color c, PieceType pt, Square s) const;
+    Bitboard attacks_by(Color c, PieceType pt) const;
     Bitboard slider_blockers(Bitboard sliders, Square s, Bitboard& pinners, Color c) const;
 
     // Properties of moves
@@ -296,8 +294,8 @@ class Position {
     bool              pseudo_legal(const Move m) const;
     bool              virtual_drop(Move m) const;
     bool              capture(Move m) const;
-    bool              capture_or_promotion(Move m) const;
     Square            capture_square(Square to) const;
+    bool              capture_stage(Move m) const;
     bool              gives_check(Move m) const;
     Piece             moved_piece(Move m) const;
     Piece             captured_piece() const;
@@ -312,45 +310,52 @@ class Position {
     // Doing and undoing moves
     void do_move(Move m, StateInfo& newSt);
     void do_move(Move m, StateInfo& newSt, bool givesCheck);
+    void do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp);
     void undo_move(Move m);
-    void do_null_move(StateInfo& newSt);
+    void do_null_move(StateInfo& newSt, TranspositionTable& tt);
     void undo_null_move();
 
     // Static Exchange Evaluation
     Value blast_see(Move m) const;
     bool  see_ge(Move m, Value threshold = VALUE_ZERO) const;
+    bool  see_ge(Move m, Bitboard& occupied, Value threshold = VALUE_ZERO) const;
 
     // Accessing hash keys
     Key key() const;
     Key key_after(Move m) const;
     Key material_key(EndgameEval e = EG_EVAL_CHESS) const;
     Key pawn_key() const;
+    Key history_pawn_key() const;
+    Key minor_piece_key() const;
+    Key non_pawn_key(Color c) const;
 
     // Other properties of the position
-    Color    side_to_move() const;
-    int      game_ply() const;
-    bool     is_chess960() const;
-    Thread*  this_thread() const;
-    bool     is_immediate_game_end() const;
-    bool     is_immediate_game_end(Value& result, int ply = 0) const;
-    bool     is_optional_game_end() const;
-    bool     is_optional_game_end(Value& result, int ply = 0, int countStarted = 0) const;
-    bool     is_game_end(Value& result, int ply = 0) const;
-    Value    material_counting_result() const;
-    bool     is_draw(int ply) const;
-    bool     has_game_cycle(int ply) const;
-    bool     has_repeated() const;
-    Bitboard chased() const;
-    int      count_limit(Color sideToCount) const;
-    int      board_honor_counting_ply(int countStarted) const;
-    bool     board_honor_counting_shorter(int countStarted) const;
-    int      counting_limit(int countStarted) const;
-    int      counting_ply(int countStarted) const;
-    int      rule50_count() const;
-    Score    psq_score() const;
-    Value    non_pawn_material(Color c) const;
-    Value    non_pawn_material() const;
-    Bitboard fog_area() const;
+    Color           side_to_move() const;
+    int             game_ply() const;
+    bool            is_chess960() const;
+    Search::Worker* this_thread() const;
+    bool            is_immediate_game_end() const;
+    bool            is_immediate_game_end(Value& result, int ply = 0) const;
+    bool            is_optional_game_end() const;
+    bool            is_optional_game_end(Value& result, int ply = 0, int countStarted = 0) const;
+    bool            is_game_end(Value& result, int ply = 0) const;
+    Value           material_counting_result() const;
+    bool            is_draw(int ply) const;
+    bool            is_repetition(int ply) const;
+    bool            upcoming_repetition(int ply) const;
+    bool            has_repeated() const;
+    Bitboard        chased() const;
+    int             count_limit(Color sideToCount) const;
+    int             board_honor_counting_ply(int countStarted) const;
+    bool            board_honor_counting_shorter(int countStarted) const;
+    int             counting_limit(int countStarted) const;
+    int             counting_ply(int countStarted) const;
+    int             rule50_count() const;
+    Score           psq_score() const;
+    Value           psq_eg_stm() const;
+    Value           non_pawn_material(Color c) const;
+    Value           non_pawn_material() const;
+    Bitboard        fog_area() const;
 
     // Position consistency check, for debugging
     bool pos_is_ok() const;
@@ -360,18 +365,27 @@ class Position {
     StateInfo* state() const;
 
     void put_piece(Piece pc, Square s, bool isPromoted = false, Piece unpromotedPc = NO_PIECE);
+
+    void update_piece_keys(Piece pc, Square s) const;
     void remove_piece(Square s);
 
    private:
     // Initialization helpers (used while setting up a position)
     void set_castling_right(Color c, Square rfrom);
-    void set_state(StateInfo* si) const;
-    void set_check_info(StateInfo* si) const;
+    void set_state() const;
+    void set_check_info() const;
 
     // Other helpers
     void move_piece(Square from, Square to);
     template<bool Do>
-    void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
+    void do_castling(Color             us,
+                     Square            from,
+                     Square&           to,
+                     Square&           rfrom,
+                     Square&           rto,
+                     DirtyPiece* const dp = nullptr);
+    template<bool AfterMove>
+    Key adjust_key50(Key k) const;
 
     // Data members
     Piece      board[SQUARE_NB];
@@ -382,27 +396,27 @@ class Position {
     int        castlingRightsMask[SQUARE_NB];
     Square     castlingRookSquare[CASTLING_RIGHT_NB];
     Bitboard   castlingPath[CASTLING_RIGHT_NB];
-    Thread*    thisThread;
     StateInfo* st;
     int        gamePly;
     Color      sideToMove;
     Score      psq;
 
     // variant-specific
-    const Variant* var;
-    bool           tsumeMode;
-    bool           chess960;
-    int            pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
-    int            virtualPieces;
-    Bitboard       promotedPieces;
-    void           add_to_hand(Piece pc);
-    void           remove_from_hand(Piece pc);
-    void           drop_piece(Piece pc_hand, Piece pc_drop, Square s);
-    void           undrop_piece(Piece pc_hand, Square s);
-    Bitboard       find_drop_region(Direction dir, Square s, Bitboard occupied) const;
+    const Variant*  var;
+    Search::Worker* thisThread;
+    bool            tsumeMode;
+    bool            chess960;
+    int             pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
+    int             virtualPieces;
+    Bitboard        promotedPieces;
+    void            add_to_hand(Piece pc);
+    void            remove_from_hand(Piece pc);
+    void            drop_piece(Piece pc_hand, Piece pc_drop, Square s);
+    void            undrop_piece(Piece pc_hand, Square s);
+    Bitboard        find_drop_region(Direction dir, Square s, Bitboard occupied) const;
 };
 
-extern std::ostream& operator<<(std::ostream& os, const Position& pos);
+std::ostream& operator<<(std::ostream& os, const Position& pos);
 
 inline const Variant* Position::variant() const {
     assert(var != nullptr);
@@ -592,15 +606,6 @@ inline PieceType Position::king_type() const {
     return var->kingType;
 }
 
-inline PieceType Position::nnue_king() const {
-    assert(var != nullptr);
-    return var->nnueKing;
-}
-
-inline Square Position::nnue_king_square(Color c) const {
-    return nnue_king() ? square(c, nnue_king()) : SQ_NONE;
-}
-
 inline bool Position::nnue_use_pockets() const {
     assert(var != nullptr);
     return var->nnueUsePockets;
@@ -608,23 +613,7 @@ inline bool Position::nnue_use_pockets() const {
 
 inline bool Position::nnue_applicable() const {
     // Do not use NNUE during setup phases (placement, sittuyin)
-    return (!count_in_hand(ALL_PIECES) || nnue_use_pockets() || !must_drop()) && !virtualPieces
-        && (!nnue_king() || (count(WHITE, nnue_king()) == 1 && count(BLACK, nnue_king()) == 1));
-}
-
-inline int Position::nnue_piece_square_index(Color perspective, Piece pc) const {
-    assert(var != nullptr);
-    return var->pieceSquareIndex[perspective][pc];
-}
-
-inline int Position::nnue_piece_hand_index(Color perspective, Piece pc) const {
-    assert(var != nullptr);
-    return var->pieceHandIndex[perspective][pc];
-}
-
-inline int Position::nnue_king_square_index(Square ksq) const {
-    assert(var != nullptr);
-    return var->kingSquareIndex[ksq];
+    return (!count_in_hand(ALL_PIECES) || nnue_use_pockets() || !must_drop()) && !virtualPieces;
 }
 
 inline bool Position::checking_permitted() const {
@@ -1260,13 +1249,11 @@ inline CastlingRights Position::castling_rights(Color c) const {
 
 inline bool Position::castling_impeded(CastlingRights cr) const {
     assert(cr == WHITE_OO || cr == WHITE_OOO || cr == BLACK_OO || cr == BLACK_OOO);
-
     return pieces() & castlingPath[cr];
 }
 
 inline Square Position::castling_rook_square(CastlingRights cr) const {
     assert(cr == WHITE_OO || cr == WHITE_OOO || cr == BLACK_OO || cr == BLACK_OOO);
-
     return castlingRookSquare[cr];
 }
 
@@ -1347,6 +1334,14 @@ inline Bitboard Position::attackers_to(Square s, Bitboard occupied, Color c) con
     return attackers_to(s, occupied, c, byTypeBB[JANGGI_CANNON]);
 }
 
+inline Bitboard Position::attacks_by(Color c, PieceType pt) const {
+    Bitboard threats   = Bitboard(0);
+    Bitboard attackers = pieces(c, pt);
+    while (attackers)
+        threats |= attacks_from(c, pt, pop_lsb(attackers));
+    return threats;
+}
+
 inline Bitboard Position::checkers() const { return st->checkersBB; }
 
 inline Bitboard Position::blockers_for_king(Color c) const { return st->blockersForKing[c]; }
@@ -1363,13 +1358,25 @@ inline int Position::pawns_on_same_color_squares(Color c, Square s) const {
     return popcount(pieces(c, PAWN) & ((DarkSquares & s) ? DarkSquares : ~DarkSquares));
 }
 
-inline Key Position::key() const {
-    return st->rule50 < 14 ? st->key : st->key ^ make_key((st->rule50 - 14) / 8);
+inline Key Position::key() const { return adjust_key50<false>(st->key); }
+
+template<bool AfterMove>
+inline Key Position::adjust_key50(Key k) const {
+    return st->rule50 < 14 - AfterMove ? k : k ^ make_key((st->rule50 - (14 - AfterMove)) / 8);
 }
 
 inline Key Position::pawn_key() const { return st->pawnKey; }
 
+// The key of the pawns and of the other pieces of low value, see PSQT::lowPieceTypes
+inline Key Position::history_pawn_key() const { return st->pawnKey ^ st->lowPieceKey; }
+
 inline Score Position::psq_score() const { return psq; }
+
+inline Value Position::psq_eg_stm() const { return (sideToMove == WHITE ? 1 : -1) * eg_value(psq); }
+
+inline Key Position::minor_piece_key() const { return st->minorPieceKey; }
+
+inline Key Position::non_pawn_key(Color c) const { return st->nonPawnKey[c]; }
 
 inline Value Position::non_pawn_material(Color c) const { return st->nonPawnMaterial[c]; }
 
@@ -1412,17 +1419,22 @@ inline bool Position::is_promoted(Square s) const { return promotedPieces & s; }
 
 inline bool Position::is_chess960() const { return chess960; }
 
-inline bool Position::capture_or_promotion(Move m) const {
-    assert(is_ok(m));
-    return type_of(m) == PROMOTION || type_of(m) == EN_PASSANT
-        || (type_of(m) != CASTLING && !empty(to_sq(m)));
-}
-
 inline bool Position::capture(Move m) const {
     assert(is_ok(m));
     // Castling is encoded as "king captures rook"
     return (!empty(to_sq(m)) && type_of(m) != CASTLING && from_sq(m) != to_sq(m))
         || type_of(m) == EN_PASSANT;
+}
+
+// Returns true if a move is generated from the capture stage, having also
+// queen promotions covered, i.e. consistency with the capture stage move
+// generation is needed to avoid the generation of duplicate moves.
+inline bool Position::capture_stage(Move m) const {
+    assert(is_ok(m));
+    // Non-capturing shogi-style piece promotions/demotions are generated with the
+    // quiets, only the ones of pawns are generated with the captures.
+    return capture(m) || type_of(m) == PROMOTION
+        || (type_of(m) == PIECE_PROMOTION && type_of(moved_piece(m)) == PAWN);
 }
 
 inline Square Position::capture_square(Square to) const {
@@ -1474,7 +1486,7 @@ inline const std::string Position::piece_to_partner() const {
     return std::string(1, piece_to_char()[piece]);
 }
 
-inline Thread* Position::this_thread() const { return thisThread; }
+inline Search::Worker* Position::this_thread() const { return thisThread; }
 
 inline void Position::put_piece(Piece pc, Square s, bool isPromoted, Piece unpromotedPc) {
 
@@ -1487,6 +1499,7 @@ inline void Position::put_piece(Piece pc, Square s, bool isPromoted, Piece unpro
     if (isPromoted)
         promotedPieces |= s;
     unpromotedBoard[s] = unpromotedPc;
+    update_piece_keys(pc, s);
 }
 
 inline void Position::remove_piece(Square s) {
@@ -1501,6 +1514,7 @@ inline void Position::remove_piece(Square s) {
     psq -= PSQT::psq[pc][s];
     promotedPieces -= s;
     unpromotedBoard[s] = NO_PIECE;
+    update_piece_keys(pc, s);
 }
 
 inline void Position::move_piece(Square from, Square to) {
@@ -1517,6 +1531,8 @@ inline void Position::move_piece(Square from, Square to) {
         promotedPieces ^= fromTo;
     unpromotedBoard[to]   = unpromotedBoard[from];
     unpromotedBoard[from] = NO_PIECE;
+    update_piece_keys(pc, from);
+    update_piece_keys(pc, to);
 }
 
 inline void Position::do_move(Move m, StateInfo& newSt) { do_move(m, newSt, gives_check(m)); }

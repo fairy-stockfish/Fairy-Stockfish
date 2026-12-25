@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -19,10 +19,16 @@
 #ifndef UCI_H_INCLUDED
 #define UCI_H_INCLUDED
 
+#include <cstddef>
+#include <iosfwd>
 #include <map>
 #include <string>
+#include <memory>
+#include <sstream>
+#include <string_view>
 #include <vector>
 
+#include "search.h"
 #include "types.h"
 
 #include "variant.h"
@@ -44,29 +50,38 @@ void reset_variant_cache();
 
 class Option;
 
-/// Custom comparator because UCI options should be case insensitive
+// Define a custom comparator, because the UCI options should be case-insensitive
 struct CaseInsensitiveLess {
     bool operator()(const std::string&, const std::string&) const;
 };
 
-/// Our options container is actually a std::map
-typedef std::map<std::string, Option, CaseInsensitiveLess> OptionsMap;
+// The options container is defined as a std::map
+// The options container is a std::map with an additional read-only accessor,
+// so that search workers can read options through a const reference.
+struct OptionsMap: public std::map<std::string, Option, CaseInsensitiveLess> {
+    using std::map<std::string, Option, CaseInsensitiveLess>::operator[];
+    const Option& operator[](const std::string& name) const { return this->at(name); }
+};
 
-/// Option class implements an option as defined by UCI protocol
+std::ostream& operator<<(std::ostream&, const OptionsMap&);
+
+// The Option class implements each option as specified by the UCI protocol
 class Option {
 
-    typedef void (*OnChange)(const Option&);
+    using OnChange = void (*)(const Option&);
 
    public:
     Option(OnChange = nullptr);
     Option(bool v, OnChange = nullptr);
     Option(const char* v, OnChange = nullptr);
+    Option(const char* v, const char* cur, OnChange = nullptr);
     Option(const char* v, const std::vector<std::string>& variants, OnChange = nullptr);
     Option(double v, int minv, int maxv, OnChange = nullptr);
 
     Option& operator=(const std::string&);
     void    operator<<(const Option&);
-    operator double() const;
+    operator int() const;
+    double as_double() const;
     operator std::string() const;
     bool              operator==(const char*) const;
     bool              operator!=(const char*) const;
@@ -85,12 +100,11 @@ class Option {
 };
 
 void        init(OptionsMap&);
-void        loop(int argc, char* argv[]);
+int         to_cp(Value v);
 std::string value(Value v);
 std::string square(const Position& pos, Square s);
 std::string dropped_piece(const Position& pos, Move m);
 std::string move(const Position& pos, Move m);
-std::string pv(const Position& pos, Depth depth, Value alpha, Value beta);
 std::string wdl(Value v, int ply);
 Move        to_move(const Position& pos, std::string& str);
 
@@ -112,6 +126,40 @@ enum Protocol {
 constexpr bool is_uci_dialect(Protocol p) { return p != XBOARD; }
 
 extern Protocol CurrentProtocol;
+
+class Engine;
+
+void print_numa_config_information(const Engine& engine);
+void print_thread_binding_information(const Engine& engine);
+
+// The UCIEngine class implements the UCI protocol and its dialects (USI, UCCI,
+// UCI-Cyclone) as well as the dispatch to the XBoard state machine on top of an Engine.
+class UCIEngine {
+   public:
+    UCIEngine(int argc, char** argv);
+    ~UCIEngine();
+
+    void loop();
+
+    Engine& get_engine() { return *engine; }
+
+
+   private:
+    std::unique_ptr<Engine> engine;
+    int                     argc;
+    char**                  argv;
+
+    void go(std::istringstream& is, const std::vector<Move>& banmoves = {});
+    void bench(std::istream& args);
+    void benchmark(std::istream& args);
+    void init_search_update_listeners();
+    void position(std::istringstream& is);
+
+    void on_update_no_moves(const Search::InfoShort& info);
+    void on_update_full(const Search::InfoFull& info);
+    void on_iter(const Search::InfoIteration& info);
+    void on_bestmove(std::string_view bestmove, std::string_view ponder);
+};
 
 }  // namespace Stockfish
 

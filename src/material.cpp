@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -92,9 +92,9 @@ bool is_KXK_atomic(const Position& pos, Color us) {
 }
 
 bool is_KXKX(const Position& pos, Color us) {
+    // Weak side: king, pawns and at most one piece
     return pos.non_pawn_material(us) - pos.non_pawn_material(~us) > QueenValueMg
-        && pos.count<ALL_PIECES>(~us) - pos.count<PAWN>(~us)
-             <= 2;  // weak side: king, pawns and at most one piece
+        && pos.count<ALL_PIECES>(~us) - pos.count<PAWN>(~us) <= 2;
 }
 
 bool is_KBPsK(const Position& pos, Color us) {

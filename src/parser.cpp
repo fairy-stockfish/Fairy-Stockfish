@@ -74,12 +74,17 @@ bool set(const std::string& value, bool& target) {
     return value == "true" || value == "false";
 }
 
+// Value is an alias of int, so game result values need a distinct type for parsing
+struct GameValue {
+    Value& value;
+};
+
 template<>
-bool set(const std::string& value, Value& target) {
-    target = value == "win"  ? VALUE_MATE
-           : value == "loss" ? -VALUE_MATE
-           : value == "draw" ? VALUE_DRAW
-                             : VALUE_NONE;
+bool set(const std::string& value, GameValue& target) {
+    target.value = value == "win"  ? VALUE_MATE
+                 : value == "loss" ? -VALUE_MATE
+                 : value == "draw" ? VALUE_DRAW
+                                   : VALUE_NONE;
     return value == "win" || value == "loss" || value == "draw" || value == "none";
 }
 
@@ -234,7 +239,7 @@ bool VariantParser<DoCheck>::parse_attribute(const std::string& key, T& target) 
                                  : std::is_same<T, Rank>()             ? "Rank"
                                  : std::is_same<T, File>()             ? "File"
                                  : std::is_same<T, bool>()             ? "bool"
-                                 : std::is_same<T, Value>()            ? "Value"
+                                 : std::is_same<T, GameValue>()        ? "Value"
                                  : std::is_same<T, MaterialCounting>() ? "MaterialCounting"
                                  : std::is_same<T, CountingRule>()     ? "CountingRule"
                                  : std::is_same<T, ChasingRule>()      ? "ChasingRule"
@@ -259,9 +264,9 @@ bool VariantParser<DoCheck>::parse_attribute(const std::string& key,
     const auto& it = config.find(key);
     if (it != config.end())
     {
-        target = T();
-        char              token;
-        size_t            idx = std::string::npos;
+        target                  = T();
+        char              token = 0;
+        size_t            idx   = std::string::npos;
         std::stringstream ss(it->second);
         while (ss >> token
                && (idx = token == '*' ? size_t(ALL_PIECES) : pieceToChar.find(toupper(token)))
@@ -352,8 +357,8 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
         const auto&       pv         = config.find(optionName);
         if (pv != config.end())
         {
-            char              token;
-            size_t            idx = 0;
+            char              token = 0;
+            size_t            idx   = 0;
             std::stringstream ss(pv->second);
             while (!ss.eof() && ss >> token
                    && (idx = v->pieceToChar.find(toupper(token))) != std::string::npos
@@ -434,8 +439,8 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     const auto& it_prom_limit = config.find("promotionLimit");
     if (it_prom_limit != config.end())
     {
-        char              token;
-        size_t            idx = 0;
+        char              token = 0;
+        size_t            idx   = 0;
         std::stringstream ss(it_prom_limit->second);
         while (!ss.eof() && ss >> token
                && (idx = v->pieceToChar.find(toupper(token))) != std::string::npos && ss >> token
@@ -451,7 +456,7 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     const auto& it_prom_pt = config.find("promotedPieceType");
     if (it_prom_pt != config.end())
     {
-        char              token;
+        char              token = 0;
         size_t            idx = 0, idx2 = 0;
         std::stringstream ss(it_prom_pt->second);
         while (ss >> token && (idx = v->pieceToChar.find(toupper(token))) != std::string::npos
@@ -544,24 +549,28 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("soldierPromotionRank", v->soldierPromotionRank);
     parse_attribute("flipEnclosedPieces", v->flipEnclosedPieces);
     // game end
+    auto parse_value = [this](const std::string& key, Value& target) {
+        GameValue gameValue{target};
+        parse_attribute(key, gameValue);
+    };
     parse_attribute("nMoveRuleTypes", v->nMoveRuleTypes[WHITE], v->pieceToChar);
     parse_attribute("nMoveRuleTypes", v->nMoveRuleTypes[BLACK], v->pieceToChar);
     parse_attribute("nMoveRuleTypesWhite", v->nMoveRuleTypes[WHITE], v->pieceToChar);
     parse_attribute("nMoveRuleTypesBlack", v->nMoveRuleTypes[BLACK], v->pieceToChar);
     parse_attribute("nMoveRule", v->nMoveRule);
     parse_attribute("nFoldRule", v->nFoldRule);
-    parse_attribute("nFoldValue", v->nFoldValue);
+    parse_value("nFoldValue", v->nFoldValue);
     parse_attribute("nFoldValueAbsolute", v->nFoldValueAbsolute);
     parse_attribute("perpetualCheckIllegal", v->perpetualCheckIllegal);
     parse_attribute("moveRepetitionIllegal", v->moveRepetitionIllegal);
     parse_attribute("chasingRule", v->chasingRule);
-    parse_attribute("stalemateValue", v->stalemateValue);
+    parse_value("stalemateValue", v->stalemateValue);
     parse_attribute("stalematePieceCount", v->stalematePieceCount);
-    parse_attribute("checkmateValue", v->checkmateValue);
+    parse_value("checkmateValue", v->checkmateValue);
     parse_attribute("shogiPawnDropMateIllegal", v->shogiPawnDropMateIllegal);
     parse_attribute("shatarMateRule", v->shatarMateRule);
     parse_attribute("bikjangRule", v->bikjangRule);
-    parse_attribute("extinctionValue", v->extinctionValue);
+    parse_value("extinctionValue", v->extinctionValue);
     parse_attribute("extinctionClaim", v->extinctionClaim);
     parse_attribute("extinctionPseudoRoyal", v->extinctionPseudoRoyal);
     parse_attribute("dupleCheck", v->dupleCheck);
@@ -593,7 +602,7 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("connectRegion2Black", v->connectRegion2[BLACK]);
     parse_attribute("connectNxN", v->connectNxN);
     parse_attribute("collinearN", v->collinearN);
-    parse_attribute("connectValue", v->connectValue);
+    parse_value("connectValue", v->connectValue);
     parse_attribute("materialCounting", v->materialCounting);
     parse_attribute("adjudicateFullBoard", v->adjudicateFullBoard);
     parse_attribute("countingRule", v->countingRule);
@@ -633,7 +642,7 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
         {
             const std::string fenBoard = v->startFen.substr(0, v->startFen.find(' '));
             std::stringstream ss(v->pieceToCharTable);
-            char              token;
+            char              token = 0;
             while (ss >> token)
                 if (isalpha(token) && v->pieceToChar.find(toupper(token)) == std::string::npos)
                     std::cerr << "pieceToCharTable - Invalid piece type: " << token << std::endl;
