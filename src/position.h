@@ -295,12 +295,16 @@ class Position {
 
     // Properties of moves
     bool              legal(Move m) const;
+    bool              legal_full(Move m) const;
+    bool              unblocks_king(Move m, Color c) const;
+    bool              violates_move_restrictions(Move m) const;
     bool              pseudo_legal(const Move m) const;
     bool              virtual_drop(Move m) const;
     bool              capture(Move m) const;
     bool              capture_or_promotion(Move m) const;
     Square            capture_square(Square to) const;
     bool              gives_check(Move m) const;
+    bool              gives_check_full(Move m) const;
     Piece             moved_piece(Move m) const;
     Piece             captured_piece() const;
     const std::string piece_to_partner() const;

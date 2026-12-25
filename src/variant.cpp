@@ -2031,9 +2031,21 @@ Variant* Variant::conclude() {
     fastAttacksXiangqi =
       !(pieceTypes & ~XIANGQI_PIECES) && kingType == WAZIR && !cambodianMoves && !diagonalLines;
     fastAttacksJanggi = !(pieceTypes & ~JANGGI_PIECES) && kingType == WAZIR && !cambodianMoves;
+    // Only direct and discovered checks by simple pieces are possible
+    fastChecks = (fastAttacks || fastAttacks2) && !petrifyOnCaptureTypes;
+    // Only unblocking an attack or adding a hurdle for a cannon can expose the king to an attack
+    cannonLegal = (fastAttacksXiangqi || fastAttacksJanggi) && wallingRule == NO_WALLING
+               && !extinctionPseudoRoyal && !mutuallyImmuneTypes && !blastOnCapture
+               && !petrifyOnCaptureTypes && !gating && !seirawanGating && !flipEnclosedPieces
+               && !castling;
+    // Rules that can make moves illegal irrespective of the safety of the king
+    restrictedMoves = !checking || sittuyinPromotion || !dropChecks || mustCapture || mustDrop
+                   || dropOppositeColoredBishop || immobilityIllegal || passOnStalemate[WHITE]
+                   || passOnStalemate[BLACK];
     // Only moving a pinned piece can expose the king to an attack
     fastLegal = kingType == KING && !restrictedMobility && !cambodianMoves && !diagonalLines
-             && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING;
+             && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING
+             && !extinctionPseudoRoyal && !mutuallyImmuneTypes && !bikjangRule;
     // Moves can only have a gating square if there is wall placement or seirawan gating
     gatingMoves = wallingRule != NO_WALLING || seirawanGating;
 
@@ -2151,6 +2163,10 @@ Variant* Variant::conclude() {
               && !capturesToHand && !twoBoards && !restrictedMobility && kingType == KING)
         ? endgameEval
         : NO_EG_EVAL;
+
+    // Rules that need special treatment in static exchange evaluation
+    specialSee = checkCounting || blastOnCapture || extinctionValue != VALUE_NONE || mustCapture
+              || !checking || endgameEval == EG_EVAL_MISERE || (pieceTypes & CLOBBER_PIECE);
 
     shogiStylePromotions = false;
     for (PieceType current : promotedPieceType)

@@ -1209,6 +1209,18 @@ Position::attackers_to(Square s, Bitboard occupied, Color c, Bitboard janggiCann
 
 
 Bitboard Position::attackers_to(Square s, Bitboard occupied) const {
+
+    // Use a faster version for variants with moderate rule variations
+    if (var->fastAttacks)
+    {
+        return (pawn_attacks_bb(BLACK, s) & pieces(WHITE, PAWN))
+             | (pawn_attacks_bb(WHITE, s) & pieces(BLACK, PAWN))
+             | (attacks_bb<KNIGHT>(s) & (pieces(KNIGHT, ARCHBISHOP) | pieces(CHANCELLOR)))
+             | (attacks_bb<ROOK>(s, occupied) & (pieces(ROOK, QUEEN) | pieces(CHANCELLOR)))
+             | (attacks_bb<BISHOP>(s, occupied) & (pieces(BISHOP, QUEEN) | pieces(ARCHBISHOP)))
+             | (attacks_bb<KING>(s) & pieces(KING, COMMONER));
+    }
+
     return attackers_to(s, occupied, WHITE) | attackers_to(s, occupied, BLACK);
 }
 
@@ -1248,6 +1260,18 @@ Bitboard Position::checked_pseudo_royals(Color c) const {
 }
 
 
+/// Position::unblocks_king() tests whether the change in occupancy by a move might open an attack
+/// on the king of the given color in variants with cannons, see Variant::cannonLegal.
+/// Cannons can use the moved piece as a hurdle, the other pieces only attack when unblocked.
+
+inline bool Position::unblocks_king(Move m, Color c) const {
+    Bitboard fromTo = type_of(m) == DROP ? square_bb(to_sq(m)) : from_sq(m) | to_sq(m);
+    Bitboard lines  = attacks_bb<QUEEN>(square<KING>(c));
+    return (type_of(m) != DROP && (blockers_for_king(c) & from_sq(m)))
+        || ((fromTo & lines) && (pieces(~c, CANNON, JANGGI_CANNON) & lines));
+}
+
+
 /// Position::legal() tests whether a pseudo-legal move is legal
 
 bool Position::legal(Move m) const {
@@ -1255,25 +1279,48 @@ bool Position::legal(Move m) const {
     assert(is_ok(m));
     assert(type_of(m) != DROP || piece_drops());
 
-    Color  us   = sideToMove;
-    Square from = from_sq(m);
-    Square to   = to_sq(m);
+    // Rare rules that are unrelated to the safety of the king
+    if (var->restrictedMoves && violates_move_restrictions(m))
+        return false;
 
-    assert(color_of(moved_piece(m)) == us);
-    assert(!count<KING>(us) || piece_on(square<KING>(us)) == make_piece(us, KING));
-    assert(board_bb() & to);
+    // Only moving the king, a pinned piece, or capturing en passant can expose the king when not in
+    // check. Pinned pieces still need the full test, since leapers can jump over the pinner.
+    if (var->fastLegal && !checkers() && !(piece_types() & PinUnsafeTypes)
+        && type_of(m) != EN_PASSANT && type_of(m) != CASTLING && type_of(moved_piece(m)) != KING
+        && (type_of(m) == DROP || !(blockers_for_king(sideToMove) & from_sq(m))))
+        return true;
+
+    // Similarly for variants with cannons, unless kings facing each other needs to be considered
+    if (var->cannonLegal && !checkers() && !st->bikjang && type_of(m) != EN_PASSANT
+        && type_of(m) != CASTLING && type_of(moved_piece(m)) != KING && count<KING>(sideToMove)
+        && !(var->flyingGeneral && type_of(m) != DROP
+             && (attacks_bb<ROOK>(square<KING>(sideToMove)) & from_sq(m)))
+        && !unblocks_king(m, sideToMove))
+        return true;
+
+    return legal_full(m);
+}
+
+
+/// Position::violates_move_restrictions() tests for rules other than the safety of the king
+/// and pseudo-royal pieces that make a pseudo-legal move illegal, see Variant::restrictedMoves
+
+bool Position::violates_move_restrictions(Move m) const {
+
+    Color  us = sideToMove;
+    Square to = to_sq(m);
 
     // Illegal checks
     if ((!checking_permitted() || (sittuyin_promotion() && type_of(m) == PROMOTION)
          || (!drop_checks() && type_of(m) == DROP))
         && gives_check(m))
-        return false;
+        return true;
 
     // Illegal quiet moves (mandatory drops take precedence over mandatory captures)
     if (must_capture() && !capture(m)
         && !(must_drop() && type_of(m) == DROP && count_in_hand(us, var->mustDropType) > 0)
         && has_capture())
-        return false;
+        return true;
 
     // Illegal non-drop moves
     if (must_drop() && count_in_hand(us, var->mustDropType) > 0)
@@ -1281,19 +1328,19 @@ bool Position::legal(Move m) const {
         if (type_of(m) == DROP)
         {
             if (var->mustDropType != ALL_PIECES && var->mustDropType != in_hand_piece_type(m))
-                return false;
+                return true;
         }
         else if (checkers())
         {
             for (const auto& mevasion : MoveList<EVASIONS>(*this))
                 if (type_of(mevasion) == DROP && legal(mevasion))
-                    return false;
+                    return true;
         }
         else
         {
             for (const auto& mquiet : MoveList<QUIETS>(*this))
                 if (type_of(mquiet) == DROP && legal(mquiet))
-                    return false;
+                    return true;
         }
     }
 
@@ -1308,27 +1355,44 @@ bool Position::legal(Move m) const {
                   < count_with_hand(us, BISHOP) / 2
                 || popcount(~DarkSquares & (pieces(us, BISHOP) | remaining))
                      < count_with_hand(us, BISHOP) / 2)
-                return false;
+                return true;
         }
         else
             // Drop resulting in same-colored bishops
             if (popcount((DarkSquares & to ? DarkSquares : ~DarkSquares) & pieces(us, BISHOP)) + 1
                 > (count_with_hand(us, BISHOP) + 1) / 2)
-                return false;
+                return true;
     }
 
     // No legal moves from target square
     if (immobility_illegal() && (type_of(m) == DROP || type_of(m) == NORMAL)
         && !(PseudoMoves[0][us][type_of(moved_piece(m))][to] & board_bb()))
-        return false;
+        return true;
 
     // Illegal king passing move
     if (pass_on_stalemate(us) && is_pass(m) && !checkers())
     {
         for (const auto& move : MoveList<NON_EVASIONS>(*this))
             if (!is_pass(move) && legal(move))
-                return false;
+                return true;
     }
+
+    return false;
+}
+
+
+/// Position::legal_full() tests the safety of the king and of pseudo-royal pieces
+/// for moves that are not covered by the shortcuts in legal()
+
+bool Position::legal_full(Move m) const {
+
+    Color  us   = sideToMove;
+    Square from = from_sq(m);
+    Square to   = to_sq(m);
+
+    assert(color_of(moved_piece(m)) == us);
+    assert(!count<KING>(us) || piece_on(square<KING>(us)) == make_piece(us, KING));
+    assert(board_bb() & to);
 
     // Check for attacks to pseudo-royal pieces
     if (var->extinctionPseudoRoyal)
@@ -1516,12 +1580,6 @@ bool Position::legal(Move m) const {
     if (!count<KING>(us))
         return true;
 
-    // When not in check and all pins are known, only a pinned piece can expose the king.
-    // Pinned pieces still need the full test, since leapers can jump over the pinner.
-    if (var->fastLegal && !checkers() && !(piece_types() & PinUnsafeTypes)
-        && (type_of(m) == DROP || !(blockers_for_king(us) & from)))
-        return true;
-
     Bitboard janggiCannons = pieces(JANGGI_CANNON);
     if (type_of(moved_piece(m)) == JANGGI_CANNON)
         janggiCannons = (type_of(m) == DROP ? janggiCannons : janggiCannons ^ from) | to;
@@ -1679,6 +1737,26 @@ bool Position::gives_check(Move m) const {
     if (!count<KING>(~sideToMove))
         return false;
 
+    // Without special pieces and rules there are only direct and discovered checks
+    if (var->fastChecks && (type_of(m) == NORMAL || type_of(m) == DROP) && !is_gating(m))
+        return (check_squares(type_of(moved_piece(m))) & to)
+            || (type_of(m) == NORMAL && (blockers_for_king(~sideToMove) & from)
+                && (attackers_to(square<KING>(~sideToMove), (pieces() ^ from) | to, sideToMove)
+                    & ~square_bb(from)));
+
+    return gives_check_full(m);
+}
+
+
+/// Position::gives_check_full() is the complete test for checks, used for
+/// variants and moves that are not covered by the shortcut in gives_check()
+
+bool Position::gives_check_full(Move m) const {
+
+    Square from = from_sq(m);
+    Square to   = to_sq(m);
+    Square ksq  = square<KING>(~sideToMove);
+
     Bitboard occupied      = (type_of(m) != DROP ? pieces() ^ from : pieces()) | to;
     Bitboard janggiCannons = pieces(JANGGI_CANNON);
     if (type_of(moved_piece(m)) == JANGGI_CANNON)
@@ -1689,36 +1767,34 @@ bool Position::gives_check(Move m) const {
     // Is there a direct check? Pieces can not attack outside of their mobility region.
     if (type_of(m) != PROMOTION && type_of(m) != PIECE_PROMOTION && type_of(m) != PIECE_DEMOTION
         && type_of(m) != CASTLING
-        && !((var->petrifyOnCaptureTypes & type_of(moved_piece(m))) && capture(m))
-        && (board_bb(sideToMove, type_of(moved_piece(m))) & square<KING>(~sideToMove)))
+        && !((var->petrifyOnCaptureTypes & type_of(moved_piece(m))) && capture(m)))
     {
         PieceType pt = type_of(moved_piece(m));
-        if (pt == JANGGI_CANNON)
+        if (!(AttackRiderTypes[pt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS)))
         {
-            if (attacks_bb(sideToMove, pt, to, occupied)
-                & attacks_bb(sideToMove, pt, to, occupied & ~janggiCannons)
-                & square<KING>(~sideToMove))
+            // The mobility region is already considered in the check squares
+            if (check_squares(pt) & to)
                 return true;
         }
-        else if (AttackRiderTypes[pt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS))
-        {
-            if (attacks_bb(sideToMove, pt, to, occupied) & square<KING>(~sideToMove))
-                return true;
-        }
-        else if (check_squares(pt) & to)
+        else if ((PseudoAttacks[sideToMove][pt][to] & board_bb(sideToMove, pt) & ksq)
+                 && (attacks_bb(sideToMove, pt, to, occupied) & ksq)
+                 && (pt != JANGGI_CANNON
+                     || (attacks_bb(sideToMove, pt, to, occupied & ~janggiCannons) & ksq)))
             return true;
     }
 
     // Is there a discovered check?
-    if (((type_of(m) != DROP && (blockers_for_king(~sideToMove) & from))
-         || (non_sliding_riders() & pieces(sideToMove)))
-        && attackers_to(square<KING>(~sideToMove), occupied, sideToMove, janggiCannons) & occupied)
+    // After passing in case of bikjang the king might already be in check
+    if ((var->cannonLegal && !st->bikjang
+           ? unblocks_king(m, ~sideToMove)
+           : (type_of(m) != DROP && (blockers_for_king(~sideToMove) & from))
+               || (non_sliding_riders() & pieces(sideToMove)))
+        && attackers_to(ksq, occupied, sideToMove, janggiCannons) & occupied)
         return true;
 
     // Is there a check by gated pieces?
     if (is_gating(m)
-        && attacks_bb(sideToMove, gating_type(m), gating_square(m), (pieces() ^ from) | to)
-             & square<KING>(~sideToMove))
+        && attacks_bb(sideToMove, gating_type(m), gating_square(m), (pieces() ^ from) | to) & ksq)
         return true;
 
     // Petrified piece can't give check
@@ -1726,20 +1802,18 @@ bool Position::gives_check(Move m) const {
         return false;
 
     // Is there a check by special diagonal moves?
-    if (more_than_one(diagonal_lines() & (to | square<KING>(~sideToMove))))
+    if (more_than_one(diagonal_lines() & (to | ksq)))
     {
         PieceType pt       = type_of(moved_piece(m));
         PieceType diagType = pt == WAZIR   ? FERS
                            : pt == SOLDIER ? PAWN
                            : pt == ROOK    ? BISHOP
                                            : NO_PIECE_TYPE;
-        if (diagType
-            && (attacks_bb(sideToMove, diagType, to, occupied) & square<KING>(~sideToMove)))
+        if (diagType && (attacks_bb(sideToMove, diagType, to, occupied) & ksq))
             return true;
         else if (pt == JANGGI_CANNON
                  && (rider_attacks_bb<RIDER_CANNON_DIAG>(to, occupied)
-                     & rider_attacks_bb<RIDER_CANNON_DIAG>(to, occupied & ~janggiCannons)
-                     & square<KING>(~sideToMove)))
+                     & rider_attacks_bb<RIDER_CANNON_DIAG>(to, occupied & ~janggiCannons) & ksq))
             return true;
     }
 
@@ -1751,17 +1825,16 @@ bool Position::gives_check(Move m) const {
         return false;
 
     case PROMOTION :
-        return attacks_bb(sideToMove, promotion_type(m), to, pieces() ^ from)
-             & square<KING>(~sideToMove);
+        return attacks_bb(sideToMove, promotion_type(m), to, pieces() ^ from) & ksq;
 
     case PIECE_PROMOTION :
         return attacks_bb(sideToMove, promoted_piece_type(type_of(moved_piece(m))), to,
                           pieces() ^ from)
-             & square<KING>(~sideToMove);
+             & ksq;
 
     case PIECE_DEMOTION :
         return attacks_bb(sideToMove, type_of(unpromoted_piece_on(from)), to, pieces() ^ from)
-             & square<KING>(~sideToMove);
+             & ksq;
 
     // En passant capture with check? We have already handled the case
     // of direct checks and ordinary discovered check, so the only case we
@@ -1771,7 +1844,7 @@ bool Position::gives_check(Move m) const {
         Square   capsq = capture_square(to);
         Bitboard b     = (pieces() ^ from ^ capsq) | to;
 
-        return attackers_to(square<KING>(~sideToMove), b) & pieces(sideToMove) & b;
+        return attackers_to(ksq, b) & pieces(sideToMove) & b;
     }
     default :  //CASTLING
     {
@@ -1787,22 +1860,20 @@ bool Position::gives_check(Move m) const {
         if (castling_rank(WHITE) > RANK_1
             && ((blockers_for_king(~sideToMove) & rfrom)
                 || (non_sliding_riders() & pieces(sideToMove)))
-            && attackers_to(square<KING>(~sideToMove), (pieces() ^ kfrom ^ rfrom) | rto | kto,
-                            sideToMove))
+            && attackers_to(ksq, (pieces() ^ kfrom ^ rfrom) | rto | kto, sideToMove))
             return true;
 
         // Direct check by a non-king castling piece
         if (type_of(piece_on(kfrom)) != KING
             && (attacks_bb(sideToMove, type_of(piece_on(kfrom)), kto,
                            (pieces() ^ kfrom ^ rfrom) | rto | kto)
-                & square<KING>(~sideToMove)))
+                & ksq))
             return true;
 
-        return (PseudoAttacks[sideToMove][type_of(piece_on(rfrom))][rto]
-                & square<KING>(~sideToMove))
+        return (PseudoAttacks[sideToMove][type_of(piece_on(rfrom))][rto] & ksq)
             && (attacks_bb(sideToMove, type_of(piece_on(rfrom)), rto,
                            (pieces() ^ kfrom ^ rfrom) | rto | kto)
-                & square<KING>(~sideToMove));
+                & ksq);
     }
     }
 }
@@ -2817,25 +2888,33 @@ bool Position::see_ge(Move m, Value threshold) const {
 
     Square from = from_sq(m), to = to_sq(m);
 
-    // nCheck
-    if (check_counting() && color_of(moved_piece(m)) == sideToMove && gives_check(m))
-        return true;
+    // Rules that affect the evaluation of exchanges
+    if (var->specialSee)
+    {
+        // nCheck
+        if (check_counting() && color_of(moved_piece(m)) == sideToMove && gives_check(m))
+            return true;
 
-    // Atomic explosion SEE
-    if (blast_on_capture())
-        return blast_see(m) >= threshold;
+        // Atomic explosion SEE
+        if (blast_on_capture())
+            return blast_see(m) >= threshold;
 
-    // Extinction
-    if (extinction_value() != VALUE_NONE && piece_on(to)
-        && (((extinction_piece_types() & type_of(piece_on(to)))
-             && pieceCount[piece_on(to)] == extinction_piece_count() + 1)
-            || ((extinction_piece_types() & ALL_PIECES)
-                && count<ALL_PIECES>(~sideToMove) == extinction_piece_count() + 1)))
-        return extinction_value() < VALUE_ZERO;
+        // Extinction
+        if (extinction_value() != VALUE_NONE && piece_on(to)
+            && (((extinction_piece_types() & type_of(piece_on(to)))
+                 && pieceCount[piece_on(to)] == extinction_piece_count() + 1)
+                || ((extinction_piece_types() & ALL_PIECES)
+                    && count<ALL_PIECES>(~sideToMove) == extinction_piece_count() + 1)))
+            return extinction_value() < VALUE_ZERO;
+
+        // Do not evaluate SEE if value would be unreliable
+        if (endgame_eval() == EG_EVAL_MISERE || must_capture() || !checking_permitted()
+            || count<CLOBBER_PIECE>() == count<ALL_PIECES>())
+            return VALUE_ZERO >= threshold;
+    }
 
     // Do not evaluate SEE if value would be unreliable
-    if (endgame_eval() == EG_EVAL_MISERE || must_capture() || !checking_permitted() || is_gating(m)
-        || count<CLOBBER_PIECE>() == count<ALL_PIECES>())
+    if (is_gating(m))
         return VALUE_ZERO >= threshold;
 
     int swap = PieceValue[MG][piece_on(to)] - threshold;
@@ -2852,9 +2931,21 @@ bool Position::see_ge(Move m, Value threshold) const {
 
     Bitboard occupied  = (type_of(m) != DROP ? pieces() ^ from : pieces()) ^ to;
     Color    stm       = color_of(moved_piece(m));
-    Bitboard attackers = attackers_to(to, occupied);
+    Bitboard attackers = 0;
     Bitboard stmAttackers, bb;
     int      res = 1;
+
+    if (var->fastAttacks)
+        attackers = attackers_to(to, occupied);
+    else
+    {
+        // The move is safe if there is no recapture, so only then we need our own attackers.
+        // With flying general their king might also recapture along a line.
+        attackers = attackers_to(to, occupied, ~stm);
+        if (!attackers && !(var->flyingGeneral && (attacks_bb<ROOK>(to) & pieces(~stm, KING))))
+            return true;
+        attackers |= attackers_to(to, occupied, stm);
+    }
 
     // Flying general rule
     if (var->flyingGeneral)

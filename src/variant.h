@@ -173,6 +173,10 @@ struct Variant {
     bool                   fastAttacks2       = true;
     bool                   fastAttacksXiangqi = true;
     bool                   fastAttacksJanggi  = true;
+    bool                   fastChecks         = true;
+    bool                   cannonLegal        = true;
+    bool                   restrictedMoves    = false;
+    bool                   specialSee         = false;
     bool                   fastLegal          = true;
     bool                   gatingMoves        = false;
     bool                   immediateGameEnd   = true;
