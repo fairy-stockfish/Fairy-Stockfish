@@ -191,6 +191,7 @@ class Position {
     PieceSet           en_passant_types(Color c) const;
     bool               immobility_illegal() const;
     bool               gating() const;
+    bool               gating_moves() const;
     bool               walling() const;
     WallingRule        walling_rule() const;
     bool               wall_or_move() const;
@@ -851,6 +852,11 @@ inline bool Position::immobility_illegal() const {
 inline bool Position::gating() const {
     assert(var != nullptr);
     return var->gating;
+}
+
+inline bool Position::gating_moves() const {
+    assert(var != nullptr);
+    return var->gatingMoves;
 }
 
 inline bool Position::walling() const {

@@ -191,6 +191,7 @@ struct Variant {
     bool        fastAttacksXiangqi = true;
     bool        fastAttacksJanggi  = true;
     bool        fastLegal          = true;
+    bool        gatingMoves        = false;
     std::string nnueAlias          = "";
     // NNUE feature layouts: with king buckets (HalfKA) if the variant has a
     // piece that is always present exactly once, and without (A)
