@@ -2034,6 +2034,8 @@ Variant* Variant::conclude() {
     // Only moving a pinned piece can expose the king to an attack
     fastLegal = kingType == KING && !restrictedMobility && !cambodianMoves && !diagonalLines
              && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING;
+    // Moves can only have a gating square if there is wall placement or seirawan gating
+    gatingMoves = wallingRule != NO_WALLING || seirawanGating;
 
     // Initialize calculated NNUE properties
     nnueKing = pieceTypes & KING                                              ? KING

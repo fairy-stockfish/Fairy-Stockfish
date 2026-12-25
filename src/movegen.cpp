@@ -35,6 +35,12 @@ ExtMove* make_move_and_gating(const Position& pos,
                               Square          to,
                               PieceType       pt = NO_PIECE_TYPE) {
 
+    if (!pos.gating_moves())
+    {
+        *moveList++ = make<T>(from, to, pt);
+        return moveList;
+    }
+
     // Wall placing moves
     //if it's "wall or move", and they chose non-null move, skip even generating wall move
     if (pos.walling() && !(pos.wall_or_move() && (from != to)))
@@ -89,6 +95,40 @@ ExtMove* make_move_and_gating(const Position& pos,
             PieceType pt_gating = pop_lsb(ps);
             if (pos.can_drop(us, pt_gating) && (pos.drop_region(us, pt_gating) & to))
                 *moveList++ = make_gating<T>(from, to, pt_gating, to);
+        }
+
+    return moveList;
+}
+
+// Normal moves of a piece to all given target squares
+ExtMove*
+make_moves(const Position& pos, ExtMove* moveList, Color us, Square from, Bitboard targets) {
+
+    if (pos.gating_moves())
+        while (targets)
+            moveList = make_move_and_gating<NORMAL>(pos, moveList, us, from, pop_lsb(targets));
+    else
+        while (targets)
+            *moveList++ = make_move(from, pop_lsb(targets));
+
+    return moveList;
+}
+
+// Normal pawn moves in the given direction to all given target squares
+template<Direction D>
+ExtMove* make_pawn_moves(const Position& pos, ExtMove* moveList, Color us, Bitboard targets) {
+
+    if (pos.gating_moves())
+        while (targets)
+        {
+            Square to = pop_lsb(targets);
+            moveList  = make_move_and_gating<NORMAL>(pos, moveList, us, to - D, to);
+        }
+    else
+        while (targets)
+        {
+            Square to   = pop_lsb(targets);
+            *moveList++ = make_move(to - D, to);
         }
 
     return moveList;
@@ -203,23 +243,9 @@ ExtMove* generate_pawn_moves(const Position& pos, ExtMove* moveList, Bitboard ta
     // Single and double pawn pushes, no promotions
     if (Type != CAPTURES)
     {
-        while (b1)
-        {
-            Square to = pop_lsb(b1);
-            moveList  = make_move_and_gating<NORMAL>(pos, moveList, Us, to - Up, to);
-        }
-
-        while (b2)
-        {
-            Square to = pop_lsb(b2);
-            moveList  = make_move_and_gating<NORMAL>(pos, moveList, Us, to - Up - Up, to);
-        }
-
-        while (b3)
-        {
-            Square to = pop_lsb(b3);
-            moveList  = make_move_and_gating<NORMAL>(pos, moveList, Us, to - Up - Up - Up, to);
-        }
+        moveList = make_pawn_moves<Up>(pos, moveList, Us, b1);
+        moveList = make_pawn_moves<Up + Up>(pos, moveList, Us, b2);
+        moveList = make_pawn_moves<Up + Up + Up>(pos, moveList, Us, b3);
     }
 
     // Promotions and underpromotions
@@ -265,17 +291,8 @@ ExtMove* generate_pawn_moves(const Position& pos, ExtMove* moveList, Bitboard ta
     // Standard and en passant captures
     if (Type == CAPTURES || Type == EVASIONS || Type == NON_EVASIONS)
     {
-        while (brc)
-        {
-            Square to = pop_lsb(brc);
-            moveList  = make_move_and_gating<NORMAL>(pos, moveList, Us, to - UpRight, to);
-        }
-
-        while (blc)
-        {
-            Square to = pop_lsb(blc);
-            moveList  = make_move_and_gating<NORMAL>(pos, moveList, Us, to - UpLeft, to);
-        }
+        moveList = make_pawn_moves<UpRight>(pos, moveList, Us, brc);
+        moveList = make_pawn_moves<UpLeft>(pos, moveList, Us, blc);
 
         for (Bitboard epSquares = pos.ep_squares() & ~pos.pieces(); epSquares;)
         {
@@ -300,6 +317,22 @@ ExtMove* generate_pawn_moves(const Position& pos, ExtMove* moveList, Bitboard ta
 }
 
 
+// Target squares of a piece. Captures and quiet moves are looked up separately,
+// so only evaluate what is required for the given move generation type.
+template<Color Us, GenType Type>
+Bitboard destinations(const Position& pos, PieceType pt, Square from) {
+
+    if (Type == CAPTURES)
+        return pos.attacks_from(Us, pt, from);
+    if (Type == QUIETS || Type == QUIET_CHECKS)
+        return pos.moves_from(Us, pt, from);
+    if (!(DivergentTypes & (pt == KING ? pos.king_type() : pt)))
+        return pos.attacks_from(Us, pt, from);
+    return (pos.attacks_from(Us, pt, from) & pos.pieces())
+         | (pos.moves_from(Us, pt, from) & ~pos.pieces());
+}
+
+
 template<Color Us, GenType Type>
 ExtMove* generate_moves(const Position& pos, ExtMove* moveList, PieceType Pt, Bitboard target) {
 
@@ -307,29 +340,48 @@ ExtMove* generate_moves(const Position& pos, ExtMove* moveList, PieceType Pt, Bi
 
     Bitboard bb = pos.pieces(Us, Pt);
 
+    if (!bb)
+        return moveList;
+
+    // The rules only depend on the piece type, so evaluate them once instead of for each piece
+    const Bitboard  promotion_zone = pos.promotion_zone(Us);
+    const PieceType promPt         = pos.promoted_piece_type(Pt);
+    const bool      canPromote =
+      promPt
+      && (!pos.promotion_limit(promPt) || pos.promotion_limit(promPt) > pos.count(Us, promPt));
+    const bool canDemote     = pos.piece_demotion();
+    const bool promotionPawn = pos.promotion_pawn_types(Us) & Pt;
+    const bool enPassant     = pos.en_passant_types(Us) & Pt;
+
     while (bb)
     {
         Square from = pop_lsb(bb);
 
-        Bitboard  attacks        = pos.attacks_from(Us, Pt, from);
-        Bitboard  quiets         = pos.moves_from(Us, Pt, from);
-        Bitboard  b              = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()));
-        Bitboard  b1             = b & target;
-        Bitboard  promotion_zone = pos.promotion_zone(Us);
-        PieceType promPt         = pos.promoted_piece_type(Pt);
-        Bitboard  b2             = promPt
-                       && (!pos.promotion_limit(promPt)
-                           || pos.promotion_limit(promPt) > pos.count(Us, promPt))
-                                   ? b1
-                                   : Bitboard(0);
-        Bitboard  b3             = pos.piece_demotion() && pos.is_promoted(from) ? b1 : Bitboard(0);
-        Bitboard  pawnPromotions =
-          (pos.promotion_pawn_types(Us) & Pt)
-             ? (b & (Type == EVASIONS ? target : ~pos.pieces(Us)) & promotion_zone)
-             : Bitboard(0);
-        Bitboard epSquares = (pos.en_passant_types(Us) & Pt)
-                             ? (attacks & ~quiets & pos.ep_squares() & ~pos.pieces())
-                             : Bitboard(0);
+        Bitboard b1;
+        Bitboard pawnPromotions = 0;
+        Bitboard epSquares      = 0;
+
+        if (promotionPawn || enPassant)
+        {
+            Bitboard attacks = pos.attacks_from(Us, Pt, from);
+            Bitboard quiets  = pos.moves_from(Us, Pt, from);
+            Bitboard b       = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()));
+
+            b1 = b & target;
+            if (promotionPawn)
+                pawnPromotions = b & (Type == EVASIONS ? target : ~pos.pieces(Us)) & promotion_zone;
+            if (enPassant)
+                epSquares = attacks & ~quiets & pos.ep_squares() & ~pos.pieces();
+        }
+        else
+        {
+            b1 = destinations<Us, Type>(pos, Pt, from) & target;
+            if (!b1)
+                continue;
+        }
+
+        Bitboard b2 = canPromote ? b1 : Bitboard(0);
+        Bitboard b3 = canDemote && pos.is_promoted(from) ? b1 : Bitboard(0);
 
         // target squares considering pawn promotions
         if (pawnPromotions && pos.mandatory_pawn_promotion())
@@ -359,13 +411,12 @@ ExtMove* generate_moves(const Position& pos, ExtMove* moveList, PieceType Pt, Bi
         {
             b1 &= pos.check_squares(Pt);
             if (b2)
-                b2 &= pos.check_squares(pos.promoted_piece_type(Pt));
+                b2 &= pos.check_squares(promPt);
             if (b3)
                 b3 &= pos.check_squares(type_of(pos.unpromoted_piece_on(from)));
         }
 
-        while (b1)
-            moveList = make_move_and_gating<NORMAL>(pos, moveList, Us, from, pop_lsb(b1));
+        moveList = make_moves(pos, moveList, Us, from, b1);
 
         // Shogi-style piece promotions
         while (b2)
@@ -486,11 +537,9 @@ ExtMove* generate_all(const Position& pos, ExtMove* moveList) {
     // King moves
     if (pos.count<KING>(Us) && (!Checks || pos.blockers_for_king(~Us) & ksq))
     {
-        Bitboard b = ((pos.attacks_from(Us, KING, ksq) & pos.pieces())
-                      | (pos.moves_from(Us, KING, ksq) & ~pos.pieces()))
-                   & (Type == EVASIONS ? ~pos.pieces(Us) : target);
-        while (b)
-            moveList = make_move_and_gating<NORMAL>(pos, moveList, Us, ksq, pop_lsb(b));
+        Bitboard b =
+          destinations<Us, Type>(pos, KING, ksq) & (Type == EVASIONS ? ~pos.pieces(Us) : target);
+        moveList = make_moves(pos, moveList, Us, ksq, b);
 
         // Passing move by king
         if (pos.pass(Us))

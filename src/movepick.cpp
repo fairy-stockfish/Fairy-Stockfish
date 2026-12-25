@@ -152,33 +152,52 @@ void MovePicker::score() {
 
     static_assert(Type == CAPTURES || Type == QUIETS || Type == EVASIONS, "Wrong type");
 
-    for (auto& m : *this)
-        if constexpr (Type == CAPTURES)
-            m.value =
-              int(PieceValue[MG][pos.piece_on(to_sq(m))]) * 6
-              + (*gateHistory)[pos.side_to_move()][gating_square(m)]
-              + (*captureHistory)[pos.moved_piece(m)][to_sq(m)][type_of(pos.piece_on(to_sq(m)))];
+    // Resolve the tables once, since the compiler can not move the lookups out of the loop
+    const Color us       = pos.side_to_move();
+    const auto& gateHist = (*gateHistory)[us];
 
-        else if constexpr (Type == QUIETS)
-            m.value =
-              (*mainHistory)[pos.side_to_move()][from_to(m)]
-              + (*gateHistory)[pos.side_to_move()][gating_square(m)]
-              + 2 * (*continuationHistory[0])[history_slot(pos.moved_piece(m))][to_sq(m)]
-              + (*continuationHistory[1])[history_slot(pos.moved_piece(m))][to_sq(m)]
-              + (*continuationHistory[3])[history_slot(pos.moved_piece(m))][to_sq(m)]
-              + (*continuationHistory[5])[history_slot(pos.moved_piece(m))][to_sq(m)]
-              + (ply < MAX_LPH ? std::min(4, depth / 3) * (*lowPlyHistory)[ply][from_to(m)] : 0);
+    if constexpr (Type == CAPTURES)
+    {
+        const CapturePieceToHistory& captureHist = *captureHistory;
 
-        else  // Type == EVASIONS
+        for (auto& m : *this)
+            m.value = int(PieceValue[MG][pos.piece_on(to_sq(m))]) * 6 + gateHist[gating_square(m)]
+                    + captureHist[pos.moved_piece(m)][to_sq(m)][type_of(pos.piece_on(to_sq(m)))];
+    }
+    else
+    {
+        const auto&           mainHist  = (*mainHistory)[us];
+        const PieceToHistory& contHist0 = *continuationHistory[0];
+
+        if constexpr (Type == QUIETS)
         {
-            if (pos.capture(m))
-                m.value =
-                  PieceValue[MG][pos.piece_on(to_sq(m))] - Value(type_of(pos.moved_piece(m)));
-            else
-                m.value = (*mainHistory)[pos.side_to_move()][from_to(m)]
-                        + 2 * (*continuationHistory[0])[history_slot(pos.moved_piece(m))][to_sq(m)]
-                        - (1 << 28);
+            const PieceToHistory& contHist1  = *continuationHistory[1];
+            const PieceToHistory& contHist3  = *continuationHistory[3];
+            const PieceToHistory& contHist5  = *continuationHistory[5];
+            const auto*           lowPlyHist = ply < MAX_LPH ? &(*lowPlyHistory)[ply] : nullptr;
+            const int             lowPlyMult = std::min(4, depth / 3);
+
+            for (auto& m : *this)
+            {
+                const int    pc = history_slot(pos.moved_piece(m));
+                const Square to = to_sq(m);
+
+                m.value = mainHist[from_to(m)] + gateHist[gating_square(m)] + 2 * contHist0[pc][to]
+                        + contHist1[pc][to] + contHist3[pc][to] + contHist5[pc][to]
+                        + (lowPlyHist ? lowPlyMult * (*lowPlyHist)[from_to(m)] : 0);
+            }
         }
+        else  // Type == EVASIONS
+            for (auto& m : *this)
+            {
+                if (pos.capture(m))
+                    m.value =
+                      PieceValue[MG][pos.piece_on(to_sq(m))] - Value(type_of(pos.moved_piece(m)));
+                else
+                    m.value = mainHist[from_to(m)]
+                            + 2 * contHist0[history_slot(pos.moved_piece(m))][to_sq(m)] - (1 << 28);
+            }
+    }
 }
 
 /// MovePicker::select() returns the next move satisfying a predicate function.

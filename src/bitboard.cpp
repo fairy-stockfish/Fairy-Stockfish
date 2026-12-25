@@ -39,6 +39,7 @@ Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
 RiderType AttackRiderTypes[PIECE_TYPE_NB];
 PieceSet  PinUnsafeTypes;
+PieceSet  DivergentTypes;
 PieceSet  SniperTypes;
 RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 
@@ -252,6 +253,7 @@ void Bitboards::init_pieces() {
 
     PinUnsafeTypes = NO_PIECE_SET;
     SniperTypes    = NO_PIECE_SET;
+    DivergentTypes = NO_PIECE_SET;
 
     for (PieceType pt = PAWN; pt <= KING; ++pt)
     {
@@ -305,6 +307,14 @@ void Bitboards::init_pieces() {
         // Pieces whose attacks are not fully covered by slider_blockers()
         if (AttackRiderTypes[pt] & NON_SLIDING_RIDERS)
             PinUnsafeTypes |= pt;
+
+        // Pieces whose captures and quiet moves can differ
+        if (pi->steps[0][MODALITY_QUIET] != pi->steps[0][MODALITY_CAPTURE]
+            || pi->slider[0][MODALITY_QUIET] != pi->slider[0][MODALITY_CAPTURE]
+            || pi->hopper[0][MODALITY_QUIET] != pi->hopper[0][MODALITY_CAPTURE]
+            || !pi->steps[1][MODALITY_QUIET].empty() || !pi->slider[1][MODALITY_QUIET].empty()
+            || !pi->hopper[1][MODALITY_QUIET].empty())
+            DivergentTypes |= pt;
 
         // Initialize move/attack bitboards
         for (Color c : {WHITE, BLACK})

@@ -174,6 +174,7 @@ struct Variant {
     bool                   fastAttacksXiangqi = true;
     bool                   fastAttacksJanggi  = true;
     bool                   fastLegal          = true;
+    bool                   gatingMoves        = false;
     std::string            nnueAlias          = "";
     PieceType              nnueKing           = KING;
     int                    nnueDimensions;
