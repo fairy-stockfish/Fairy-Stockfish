@@ -192,11 +192,15 @@ struct Variant {
     bool        fastAttacksJanggi  = true;
     bool        fastLegal          = true;
     bool        gatingMoves        = false;
+    bool        immediateGameEnd   = true;
+    bool        nonExtinctionEnd   = true;
+    bool        optionalGameEnd    = true;
     std::string nnueAlias          = "";
     // NNUE feature layouts: with king buckets (HalfKA) if the variant has a
     // piece that is always present exactly once, and without (A)
     NnueLayout             nnueLayouts[NNUE_LAYOUT_NB];
     bool                   nnueUsePockets;
+    uint8_t                nnueSquareIndex[COLOR_NB][SQUARE_NB] = {};
     int                    nnueMaxPieces;
     EndgameEval            endgameEval          = EG_EVAL_CHESS;
     bool                   shogiStylePromotions = false;
