@@ -170,6 +170,7 @@ class Position {
     int                nnue_piece_square_index(Color perspective, Piece pc) const;
     int                nnue_piece_hand_index(Color perspective, Piece pc) const;
     int                nnue_king_square_index(Square ksq) const;
+    Square             nnue_square(Color perspective, Square s) const;
     bool               free_drops() const;
     bool               fast_attacks() const;
     bool               fast_attacks2() const;
@@ -371,6 +372,8 @@ class Position {
     void set_check_info(StateInfo* si) const;
 
     // Other helpers
+    bool check_optional_game_end(Value& result, int ply, int countStarted) const;
+    bool check_immediate_game_end(Value& result, int ply) const;
     void move_piece(Square from, Square to);
     template<bool Do>
     void do_castling(Color us, Square from, Square& to, Square& rfrom, Square& rto);
@@ -632,6 +635,11 @@ inline int Position::nnue_king_square_index(Square ksq) const {
 inline bool Position::checking_permitted() const {
     assert(var != nullptr);
     return var->checking;
+}
+
+inline Square Position::nnue_square(Color perspective, Square s) const {
+    assert(var != nullptr);
+    return Square(var->nnueSquareIndex[perspective][s]);
 }
 
 inline bool Position::free_drops() const {
@@ -1166,9 +1174,21 @@ inline bool Position::is_immediate_game_end() const {
     return is_immediate_game_end(result);
 }
 
+inline bool Position::is_immediate_game_end(Value& result, int ply) const {
+    assert(var != nullptr);
+    return (var->immediateGameEnd || tsumeMode) && check_immediate_game_end(result, ply);
+}
+
 inline bool Position::is_optional_game_end() const {
     Value result;
     return is_optional_game_end(result);
+}
+
+inline bool Position::is_optional_game_end(Value& result, int ply, int countStarted) const {
+    // Skip the detailed checks if none of the rules can apply
+    return (st->repetition || (n_move_rule() && st->rule50 > 2 * n_move_rule() - 1)
+            || var->optionalGameEnd)
+        && check_optional_game_end(result, ply, countStarted);
 }
 
 inline bool Position::is_draw(int ply) const {

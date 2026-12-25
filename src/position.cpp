@@ -2959,10 +2959,11 @@ bool Position::see_ge(Move m, Value threshold) const {
     return bool(res);
 }
 
-/// Position::is_optional_game_end() tests whether the position may end the game by
+/// Position::check_optional_game_end() tests whether the position may end the game by
 /// 50-move rule, by repetition, or a variant rule that allows a player to claim a game result.
+/// Rules added here have to be considered in Position::is_optional_game_end().
 
-bool Position::is_optional_game_end(Value& result, int ply, int countStarted) const {
+bool Position::check_optional_game_end(Value& result, int ply, int countStarted) const {
 
     // n-move rule
     if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1)
@@ -3115,11 +3116,12 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
     return false;
 }
 
-/// Position::is_immediate_game_end() tests whether the position ends the game
+/// Position::check_immediate_game_end() tests whether the position ends the game
 /// immediately by a variant rule, i.e., there are no more legal moves.
-/// It does not detect stalemates.
+/// It does not detect stalemates. Rules added here have to be considered in
+/// Variant::immediateGameEnd, since the function is skipped if that is not set.
 
-bool Position::is_immediate_game_end(Value& result, int ply) const {
+bool Position::check_immediate_game_end(Value& result, int ply) const {
 
     // Extinction
     // Extinction does not apply for pseudo-royal pieces, because they can not be captured
@@ -3138,6 +3140,10 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
                 }
             }
     }
+    // Skip the remaining checks if extinction is the only rule, e.g., in atomic or antichess
+    if (!var->nonExtinctionEnd && !tsumeMode)
+        return false;
+
     // capture the flag
     // A flag win by the side to move is only possible if flagMove or flagPieceSafe are enabled
     // and they already reached the flag region the move before.

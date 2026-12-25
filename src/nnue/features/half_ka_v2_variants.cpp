@@ -24,20 +24,10 @@
 
 namespace Stockfish::Eval::NNUE::Features {
 
-// Map square to numbering on variant board
-inline Square to_variant_square(Square s, const Position& pos) {
-    return Square(s - rank_of(s) * (FILE_MAX - pos.max_file()));
-}
-
 // Orient a square according to perspective (rotates by 180 for black)
 // Missing kings map to index 0 (SQ_A1)
 inline Square HalfKAv2Variants::orient(Color perspective, Square s, const Position& pos) {
-    return s != SQ_NONE
-           ? to_variant_square(perspective == WHITE || (pos.flag_region(BLACK) & Rank8BB)
-                                 ? s
-                                 : flip_rank(s, pos.max_rank()),
-                               pos)
-           : SQ_A1;
+    return s != SQ_NONE ? pos.nnue_square(perspective, s) : SQ_A1;
 }
 
 // Index of a feature for a given king position and another piece on some square

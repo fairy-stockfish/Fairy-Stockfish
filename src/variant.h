@@ -175,6 +175,9 @@ struct Variant {
     bool                   fastAttacksJanggi  = true;
     bool                   fastLegal          = true;
     bool                   gatingMoves        = false;
+    bool                   immediateGameEnd   = true;
+    bool                   nonExtinctionEnd   = true;
+    bool                   optionalGameEnd    = true;
     std::string            nnueAlias          = "";
     PieceType              nnueKing           = KING;
     int                    nnueDimensions;
@@ -182,6 +185,7 @@ struct Variant {
     int                    pieceSquareIndex[COLOR_NB][PIECE_NB];
     int                    pieceHandIndex[COLOR_NB][PIECE_NB];
     int                    kingSquareIndex[SQUARE_NB];
+    uint8_t                nnueSquareIndex[COLOR_NB][SQUARE_NB] = {};
     int                    nnueMaxPieces;
     EndgameEval            endgameEval          = EG_EVAL_CHESS;
     bool                   shogiStylePromotions = false;

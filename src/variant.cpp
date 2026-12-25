@@ -2114,6 +2114,18 @@ Variant* Variant::conclude() {
         kingSquareIndex[SQ_A1] = nnueKingSquare++ * nnuePieceIndices;
     nnueDimensions = nnueKingSquare * nnuePieceIndices;
 
+    // Map squares to their NNUE numbering on the variant board from each perspective.
+    // The board is flipped for black except for racing kings like flag regions.
+    for (Square s = SQ_A1; s < SQUARE_NB; ++s)
+        if (rank_of(s) <= maxRank && file_of(s) <= maxFile)
+            for (Color c : {WHITE, BLACK})
+            {
+                Square oriented =
+                  c == WHITE || (flagRegion[BLACK] & Rank8BB) ? s : flip_rank(s, maxRank);
+                nnueSquareIndex[c][s] =
+                  uint8_t(oriented - rank_of(oriented) * (FILE_MAX - maxFile));
+            }
+
     // Determine maximum piece count
     std::istringstream ss(startFen);
     ss >> std::noskipws;
@@ -2174,6 +2186,18 @@ Variant* Variant::conclude() {
     {
         connectPieceTypesTrimmed = connectPieceTypes & pieceTypes;
     };
+
+    // Whether the variant has any of the rules tested in Position::is_immediate_game_end()
+    nonExtinctionEnd = flagRegion[WHITE] || flagRegion[BLACK] || castlingWins || checkCounting
+                    || connectPieceTypesTrimmed || bikjangRule || pass[WHITE] || pass[BLACK]
+                    || passOnStalemate[WHITE] || passOnStalemate[BLACK] || adjudicateFullBoard
+                    || twoBoards;
+    immediateGameEnd =
+      nonExtinctionEnd
+      || (extinctionValue != VALUE_NONE && (!extinctionPseudoRoyal || blastOnCapture));
+
+    // Whether the variant has any of the rarely used rules tested in Position::is_optional_game_end()
+    optionalGameEnd = moveRepetitionIllegal || countingRule || sittuyinPromotion;
 
     return this;
 }
