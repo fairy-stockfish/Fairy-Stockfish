@@ -972,7 +972,11 @@ Value Search::Worker::search(
     constexpr bool PvNode   = nodeType != NonPV;
     constexpr bool rootNode = nodeType == Root;
     const bool     allNode  = !(PvNode || cutNode);
-    const bool     seekMate = rootDepth >= 16 && std::abs(rootMoves[pvIdx].score) >= 2000;
+
+    // With MultiPV, use previousScore because score is often -VALUE_INFINITE
+    const Value seekMateScore = pvIdx ? rootMoves[pvIdx].previousScore : rootMoves[pvIdx].score;
+    const bool  seekMate =
+      rootDepth >= 16 && seekMateScore != -VALUE_INFINITE && std::abs(seekMateScore) >= 2000;
 
     // Dive into quiescence search when the depth reaches zero
     if (depth <= 0)
