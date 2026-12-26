@@ -1,6 +1,6 @@
 /*
   Stockfish, a UCI chess playing engine derived from Glaurung 2.1
-  Copyright (C) 2004-2022 The Stockfish developers (see AUTHORS file)
+  Copyright (C) 2004-2026 The Stockfish developers (see AUTHORS file)
 
   Stockfish is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -18,10 +18,13 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
+#include <cstdlib>
 #include <ostream>
 #include <sstream>
 #include <iostream>
 
+#include "engine.h"
 #include "evaluate.h"
 #include "misc.h"
 #include "piece.h"
@@ -69,16 +72,44 @@ void init_variant(const Variant* v) {
 void reset_variant_cache() { currentVariant = nullptr; }
 
 /// 'On change' actions, triggered by an option's value change
-void on_clear_hash(const Option&) { Search::clear(); }
-void on_hash_size(const Option& o) { TT.resize(size_t(o)); }
-void on_logger(const Option& o) { start_logger(o); }
-void on_threads(const Option& o) { Threads.set(size_t(o)); }
-void on_tb_path(const Option& o) { Tablebases::init(o); }
+// The bindings (pyffish, ffish.js) use the options without an engine
+static void on_clear_hash(const Option&) {
+    if (mainEngine)
+        mainEngine->search_clear();
+}
+static void on_hash_size(const Option& o) {
+    if (mainEngine)
+        mainEngine->set_tt_size(size_t(o));
+}
+static void on_logger(const Option& o) { start_logger(o); }
+static void on_threads(const Option&) {
+    if (!mainEngine)
+        return;
+    mainEngine->resize_threads();
+    print_thread_binding_information(*mainEngine);
+}
+static void on_numa_policy(const Option& o) {
+    if (!mainEngine)
+        return;
+    if (!mainEngine->set_numa_config_from_option(o))
+    {
+        sync_cout << "info string NumaPolicy: invalid value '" << std::string(o)
+                  << "', keeping previous config." << sync_endl;
+        return;
+    }
+    print_numa_config_information(*mainEngine);
+    print_thread_binding_information(*mainEngine);
+}
+static void on_tb_path(const Option& o) { Tablebases::init(o); }
+// The bindings use the options without an engine instance
+static void load_networks() {
+    if (mainEngine)
+        mainEngine->load_networks();
+}
+static void on_use_NNUE(const Option&) { load_networks(); }
+static void on_eval_file(const Option&) { load_networks(); }
 
-void on_use_NNUE(const Option&) { Eval::NNUE::init(); }
-void on_eval_file(const Option&) { Eval::NNUE::init(); }
-
-void on_variant_path(const Option& o) {
+static void on_variant_path(const Option& o) {
     std::stringstream ss((std::string) o);
     std::string       path;
 
@@ -88,11 +119,11 @@ void on_variant_path(const Option& o) {
     reset_variant_cache();
     Options["UCI_Variant"].set_combo(variants.get_keys());
 }
-void on_variant_set(const Option& o) {
+static void on_variant_set(const Option& o) {
     Eval::isChessVariant = o == "chess";
 
     // Re-initialize NNUE
-    Eval::NNUE::init();
+    load_networks();
 
     const Variant* v = variants.find(o)->second;
     init_variant(v);
@@ -101,7 +132,7 @@ void on_variant_set(const Option& o) {
     // Load the tablebases of the variant
     Tablebases::init(Options["SyzygyPath"]);
 }
-void on_variant_change(const Option& o) {
+static void on_variant_change(const Option& o) {
     // Variant initialization
     on_variant_set(o);
 
@@ -192,21 +223,20 @@ bool CaseInsensitiveLess::operator()(const string& s1, const string& s2) const {
 }
 
 
-/// UCI::init() initializes the UCI options to their hard-coded default values
-
+// Initializes the UCI options to their hard-coded default values
 void init(OptionsMap& o) {
 
     constexpr int MaxHashMB = Is64Bit ? 33554432 : 2048;
 
     o["Debug Log File"] << Option("", on_logger);
-    o["Threads"] << Option(1, 1, 512, on_threads);
+    o["NumaPolicy"] << Option("auto", on_numa_policy);
+    o["Threads"] << Option(1, 1, std::max(1024, 4 * int(get_hardware_concurrency())), on_threads);
     o["Hash"] << Option(16, 1, MaxHashMB, on_hash_size);
     o["Clear Hash"] << Option(on_clear_hash);
     o["Ponder"] << Option(false);
-    o["MultiPV"] << Option(1, 1, 500);
+    o["MultiPV"] << Option(1, 1, MAX_MOVES);
     o["Skill Level"] << Option(20, -20, 20);
     o["Move Overhead"] << Option(10, 0, 5000);
-    o["Slow Mover"] << Option(100, 10, 1000);
     o["nodestime"] << Option(0, 0, 10000);
     o["UCI_Chess960"] << Option(false);
     o["UCI_Variant"] << Option("chess", variants.get_keys(), on_variant_change);
@@ -214,7 +244,7 @@ void init(OptionsMap& o) {
     o["UCI_LimitStrength"] << Option(false);
     o["UCI_Elo"] << Option(1350, 500, 2850);
     o["UCI_ShowWDL"] << Option(false);
-    o["SyzygyPath"] << Option("<empty>", on_tb_path);
+    o["SyzygyPath"] << Option("", on_tb_path);
     o["SyzygyProbeDepth"] << Option(1, 1, 100);
     o["Syzygy50MoveRule"] << Option(true);
     o["SyzygyProbeLimit"] << Option(7, 0, 7);
@@ -222,17 +252,16 @@ void init(OptionsMap& o) {
 #ifndef NNUE_EMBEDDING_OFF
     o["EvalFile"] << Option(EvalFileDefaultName, on_eval_file);
 #else
-    o["EvalFile"] << Option("<empty>", on_eval_file);
+    o["EvalFile"] << Option("", on_eval_file);
 #endif
     o["TsumeMode"] << Option(false);
-    o["VariantPath"] << Option("<empty>", on_variant_path);
+    o["VariantPath"] << Option("", on_variant_path);
     o["usemillisec"] << Option(true);  // time unit for UCCI
 }
 
 
-/// operator<<() is used to print all the options default values in chronological
-/// insertion order (the idx field) and in the format defined by the UCI protocol.
-
+// Used to print all the options default values in chronological
+// insertion order (the idx field) and in the format defined by the UCI protocol.
 std::ostream& operator<<(std::ostream& os, const OptionsMap& om) {
 
     if (CurrentProtocol == XBOARD)
@@ -245,8 +274,10 @@ std::ostream& operator<<(std::ostream& os, const OptionsMap& om) {
                     const Option& o = it.second;
                     os << "\nfeature option=\"" << it.first << " -" << o.type;
 
-                    if (o.type == "string" || o.type == "combo")
+                    if (o.type == "combo")
                         os << " " << o.defaultValue;
+                    else if (o.type == "string")
+                        os << " " << (o.defaultValue.empty() ? "<empty>" : o.defaultValue);
                     else if (o.type == "check")
                         os << " " << int(o.defaultValue == "true");
 
@@ -281,8 +312,11 @@ std::ostream& operator<<(std::ostream& os, const OptionsMap& om) {
                     else
                         os << "\noption name " << it.first << " type " << o.type;
 
-                    if (o.type == "string" || o.type == "check" || o.type == "combo")
+                    if (o.type == "check" || o.type == "combo")
                         os << " default " << o.defaultValue;
+
+                    else if (o.type == "string")
+                        os << " default " << (o.defaultValue.empty() ? "<empty>" : o.defaultValue);
 
                     if (o.type == "combo")
                         for (string value : o.comboValues)
@@ -340,9 +374,25 @@ Option::Option(double v, int minv, int maxv, OnChange f) :
     defaultValue = currentValue = std::to_string(v);
 }
 
-Option::operator double() const {
+Option::Option(const char* v, const char* cur, OnChange f) :
+    type("combo"),
+    min(0),
+    max(0),
+    on_change(f) {
+    defaultValue = v;
+    currentValue = cur;
+}
+
+// Spin values are accepted if strtod() parses them (see value_in_range()), so read
+// them the same way. Some of them may be fractional (e.g. Skill Level).
+Option::operator int() const {
     assert(type == "check" || type == "spin");
-    return (type == "spin" ? stof(currentValue) : currentValue == "true");
+    return (type == "spin" ? int(std::stod(currentValue)) : currentValue == "true");
+}
+
+double Option::as_double() const {
+    assert(type == "spin");
+    return std::stod(currentValue);
 }
 
 Option::operator std::string() const {
@@ -360,8 +410,7 @@ bool Option::operator!=(const char* s) const {
     return !(*this == s);
 }
 
-
-/// operator<<() inits options and assigns idx in the correct printing order
+// Inits options and assigns idx in the correct printing order
 
 void Option::operator<<(const Option& o) {
 
@@ -372,18 +421,30 @@ void Option::operator<<(const Option& o) {
 }
 
 
-/// operator=() updates currentValue and triggers on_change() action. It's up to
-/// the GUI to check for option's limits, but we could receive the new value
-/// from the user by console window, so let's check the bounds anyway.
+// Spin options of Fairy-Stockfish may have fractional values
+static bool value_in_range(const std::string& v, int min, int max) {
+    if (v.empty())
+        return false;
+    errno               = 0;
+    char*        end    = nullptr;
+    const double result = std::strtod(v.c_str(), &end);
+    if (errno == ERANGE || *end != '\0')
+        return false;
+    return result >= min && result <= max;
+}
 
+// Updates currentValue and triggers on_change() action. It's up to
+// the GUI to check for option's limits, but we could receive the new value
+// from the user by console window, so let's check the bounds anyway.
 Option& Option::operator=(const string& v) {
 
     assert(!type.empty());
 
-    if ((type != "button" && v.empty()) || (type == "check" && v != "true" && v != "false")
+    if ((type != "button" && type != "string" && v.empty())
+        || (type == "check" && v != "true" && v != "false")
         || (type == "combo"
             && (std::find(comboValues.begin(), comboValues.end(), v) == comboValues.end()))
-        || (type == "spin" && (stof(v) < min || stof(v) > max)))
+        || (type == "spin" && !value_in_range(v, min, max)))
         return *this;
 
     if (type == "combo")
@@ -395,7 +456,9 @@ Option& Option::operator=(const string& v) {
             return *this;
     }
 
-    if (type != "button")
+    if (type == "string")
+        currentValue = v == "<empty>" ? "" : v;
+    else if (type != "button")
         currentValue = v;
 
     if (on_change)
