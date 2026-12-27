@@ -71,6 +71,14 @@ cat << EOF > xboard.exp
    expect "pong"
    send "variant 3check-crazyhouse\\n"
    expect "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\\\\\[] w KQkq - 3+3 0 1"
+   send "variant normal\\n"
+   send "force\\n"
+   send "usermove e2e4\\n"
+   send "remove\\n"
+   send "usermove e7e5\\n"
+   send "remove\\n"
+   send "d\\n"
+   expect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
    send "quit\\n"
    expect eof
 EOF
