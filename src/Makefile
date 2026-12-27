@@ -1482,7 +1482,7 @@ $(TEMP_DIR):
 UNIVERSAL_CONFIG = $(subst ',,$(ARCH) $(UOBJ_TGT) largeboards=$(largeboards) nnue=$(nnue) debug=$(debug) \
                      optimize=$(optimize) all=$(all) $(CXX) $(SLICE_DEF) $(ENV_CXXFLAGS) $(EXTRACXXFLAGS) $(EXTRALDFLAGS))
 $(TEMP_DIR)/.config: FORCE | $(TEMP_DIR)
-	@echo '$(UNIVERSAL_CONFIG)' | cmp -s - $@ || echo '$(UNIVERSAL_CONFIG)' > $@
+	@[ "$$(cat $@ 2>/dev/null)" = '$(UNIVERSAL_CONFIG)' ] || echo '$(UNIVERSAL_CONFIG)' > $@
 
 ifneq ($(nnue),no)
 # Download nnue files once in src/ (reused by every sub-arch via --embed-dir).
@@ -1500,8 +1500,9 @@ endif
 $(UNIVERSAL_ENTRY_OBJ): $(UNIVERSAL_ENTRY_SRC) $(TEMP_DIR)/.config | $(TEMP_DIR)
 	$(CXX) -O2 -std=c++20 $(mac_target_flags) $(EXTRACXXFLAGS) -c $< -o $@
 
-# Symlink tracked top-level items from src/ into temp_builds/<arch>/.
-$(TEMP_DIR)/%/.setup: Makefile | $(TEMP_DIR)
+# Symlink tracked top-level items from src/ into temp_builds/<arch>/. This is repeated
+# after changes, since the links are copies on Windows unless native links are enabled.
+$(TEMP_DIR)/%/.setup: Makefile $(SRCS) $(HEADERS) | $(TEMP_DIR)
 	@rm -rf $(TEMP_DIR)/$*
 	@mkdir -p $(TEMP_DIR)/$*
 	@$(foreach f,$(TRACKED_TOP),ln -s $(CURDIR)/$(f) $(TEMP_DIR)/$*/$(f);)
@@ -1535,7 +1536,8 @@ else
 endif
 endif
 
-$(UNIVERSAL_EXE): $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS)
+# Always linked, since a build for a single architecture writes the same file
+$(UNIVERSAL_EXE): $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS) FORCE
 	$(CXX) -o $@ $(UNIVERSAL_ENTRY_OBJ) $(NNUE_EMBED_OBJ) $(ARCH_OBJS) $(UNIVERSAL_FINAL_FLAGS) $(EXTRALDFLAGS)
 	@echo "Universal binary built: $@"
 
