@@ -308,3 +308,44 @@ jobs:
           make clean
           make -j2 ARCH=x86-64-modern sanitize=thread optimize=no debug=yes build > /dev/null
           ../tests/instrumented.sh --sanitizer-thread
+
+  # The Makefile does not support MSVC, so call the compiler directly
+  MSVC:
+    name: Windows 2022 MSVC ${{ matrix.arch }} ${{ matrix.build }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        build: [Release, Debug]
+        include:
+          - { build: Release, flags: /O2 /DNDEBUG /MD }
+          - { build: Debug, flags: /Od /RTC1 /MDd }
+
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Extract the bench number from the commit history
+        shell: bash
+        run: |
+          benchref=$(git log -1 -E --grep="\b[Bb]ench[ :]+[0-9]{7}" --format=%B | sed -nE "s/.*\b[Bb]ench[ :]+([0-9]{7}).*/\1/p" | tail -n 1)
+          echo "Reference bench: $benchref"
+          echo "benchref=$benchref" >> $GITHUB_ENV
+
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }} || exit /b 1
+          del pyffish.cpp ffishjs.cpp
+          cl /nologo /MP /std:c++17 /EHsc /W3 ${{ matrix.flags }} /DNNUE_EMBEDDING_OFF *.cpp syzygy\*.cpp nnue\*.cpp nnue\features\*.cpp /Fe:stockfish.exe
+
+      - name: Check the bench
+        shell: bash
+        run: |
+          ./stockfish.exe compiler
+          ../tests/signature.sh $benchref
