@@ -1,12 +1,14 @@
 #!/bin/sh
 
 # A binary with both board sizes (largeboards=both) is also checked with a large variant.
+# EXPECTED_BENCH is the expected number of nodes for chess.
 #
 # Usage: check_universal_macos.sh STOCKFISH_EXE [EXPECTED_BENCH]
 
 set -eu
 
 STOCKFISH_EXE=$1
+EXPECTED_BENCH=${2:-}
 
 extract() {
     awk -F: -v lbl="$1" '$0 ~ lbl {
@@ -50,6 +52,11 @@ if [ -z "$x86_bench" ]; then
     FAIL=1
 else
     printf 'x86_64 (Rosetta) bench %s\n' "$x86_bench" >&2
+fi
+
+if [ "${native_bench%% *}" != "${EXPECTED_BENCH:-${native_bench%% *}}" ]; then
+    echo "check_universal_macos.sh: expected bench $EXPECTED_BENCH" >&2
+    FAIL=1
 fi
 
 # Should match

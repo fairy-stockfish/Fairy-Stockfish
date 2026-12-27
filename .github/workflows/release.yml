@@ -25,6 +25,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup msys and install required packages
         if: runner.os == 'Windows'
@@ -35,12 +37,19 @@ jobs:
 
       - name: Install qemu
         if: matrix.config.qemu
-        run: sudo apt-get update && sudo apt-get install -y qemu-user
+        run: sudo apt-get update && sudo apt-get install -y qemu-user expect
 
       # The x86-64 part is run under Rosetta by the check
       - name: Install Rosetta
         if: runner.os == 'macOS'
         run: softwareupdate --install-rosetta --agree-to-license
+
+      - name: Extract the bench number from the commit history
+        run: |
+          benchref=$(git log -1 -E --grep="[Bb]ench[ :]+[0-9]{7}" --format=%B | sed -nE "s/.*[Bb]ench[ :]+([0-9]{7}).*/\1/p" | tail -n 1)
+          echo "Reference bench: $benchref"
+          [ -n "$benchref" ]
+          echo "benchref=$benchref" >> $GITHUB_ENV
 
       - name: make
         run: |
@@ -48,17 +57,38 @@ jobs:
           strip stockfish${{ matrix.config.ext }}
           mv stockfish${{ matrix.config.ext }} fairy-stockfish_${{ matrix.config.name }}-universal${{ matrix.config.ext }}
 
+      # The checks below only test both board sizes if the binary supports them
+      - name: Check that all variants are included
+        run: |
+          echo uci | src/fairy-stockfish_${{ matrix.config.name }}-universal${{ matrix.config.ext }} > uci.txt
+          grep -q "var xiangqi" uci.txt
+
       - name: Check architecture selection
         if: matrix.config.qemu
-        run: for f in src/fairy-stockfish*; do scripts/check_universal.sh $f ${{ matrix.config.qemu }}; done
+        run: for f in src/fairy-stockfish*; do scripts/check_universal.sh $f ${{ matrix.config.qemu }} $benchref; done
 
       - name: Check both parts of the macOS binary
         if: runner.os == 'macOS'
-        run: for f in src/fairy-stockfish*; do scripts/check_universal_macos.sh $f; done
+        run: for f in src/fairy-stockfish*; do scripts/check_universal_macos.sh $f $benchref; done
 
       - name: Run the Windows binary
         if: runner.os == 'Windows'
-        run: for f in src/fairy-stockfish*; do $f compiler; for v in "" xiangqi; do $f bench $v 2>&1 | grep "Nodes searched"; done; done
+        run: |
+          set -eo pipefail
+          exe=src/fairy-stockfish_${{ matrix.config.name }}-universal.exe
+          $exe compiler
+          $exe bench 2>&1 | grep "Nodes searched *: $benchref"
+          $exe bench xiangqi 2>&1 | grep "Nodes searched"
+
+      # These also switch between the board sizes
+      - name: Test protocols and move generation
+        if: runner.os == 'Linux'
+        run: |
+          cd src && ln -s fairy-stockfish_${{ matrix.config.name }}-universal stockfish
+          ../tests/protocol.sh
+          ../tests/perft.sh all
+          ../tests/perft.sh largeboard
+          rm stockfish
 
       - uses: actions/upload-artifact@v7
         with:

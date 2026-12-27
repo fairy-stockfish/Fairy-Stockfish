@@ -1416,10 +1416,11 @@ endif
 # Top-level tracked items in src/ (directories and files)
 TRACKED_TOP := $(sort $(foreach f,$(SRCS) $(HEADERS) Makefile incbin,$(firstword $(subst /, ,$(f)))))
 
-# Baseline build must come first in the final link (Windows --allow-multiple-definition
+# Baseline builds must come first in the final link (Windows --allow-multiple-definition
 # uses the first copy of inline duplicates)
-ARCH_OBJS := $(TEMP_DIR)/$(BASELINE_ARCH)/stockfish.o \
-             $(patsubst %,$(TEMP_DIR)/%/stockfish.o,$(filter-out $(BASELINE_ARCH),$(UNIVERSAL_ARCHES)))
+BASELINE_ARCHES := $(filter $(BASELINE_ARCH) $(BASELINE_ARCH)-lb,$(UNIVERSAL_ARCHES))
+ARCH_OBJS := $(patsubst %,$(TEMP_DIR)/%/stockfish.o,$(BASELINE_ARCHES) \
+                                                     $(filter-out $(BASELINE_ARCHES),$(UNIVERSAL_ARCHES)))
 
 UNIVERSAL_FINAL_FLAGS := -fno-exceptions -Os \
 			 -Wno-c++26-extensions -Wno-c23-extensions # suppress #embed warnings

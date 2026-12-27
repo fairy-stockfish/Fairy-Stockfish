@@ -3,7 +3,7 @@
 # Verify that the x86-64 or arm64 universal binary selects the correct per-arch
 # build for a range of CPUs emulated by qemu-user, and that all of them have the
 # same bench. A binary with both board sizes (largeboards=both) is also checked with
-# a large variant.
+# a large variant. EXPECTED_BENCH is the expected number of nodes for chess.
 #
 # qemu does not emulate AVX-512 and AVX-VNNI, so the builds for these are only
 # covered if the CPU running this script supports them.
@@ -58,10 +58,9 @@ LARGE=$(echo uci | "$STOCKFISH_EXE" | grep -o "var xiangqi" || true)
 native_arch=$("$STOCKFISH_EXE" compiler 2>&1 | field "Compilation architecture")
 native_bench=$(echo $(bench "$STOCKFISH_EXE"))
 echo "native: $native_arch $native_bench"
-: "${EXPECTED_BENCH:=$native_bench}"
 
 FAIL=0
-if [ -z "$native_bench" ] || [ "$native_bench" != "$EXPECTED_BENCH" ]; then
+if [ -z "$native_bench" ] || [ "${native_bench%% *}" != "${EXPECTED_BENCH:-${native_bench%% *}}" ]; then
     echo "check_universal.sh: native bench '$native_bench', expected '$EXPECTED_BENCH'" >&2
     FAIL=1
 fi
@@ -89,8 +88,8 @@ for pair in $PAIRS; do
         bench="$bench $(field "Nodes searched" < "$WORK/$cpu.large")"
     fi
     echo "$cpu: $arch $bench"
-    if [ "$arch" != "${pair##*:}" ] || [ "$bench" != "$EXPECTED_BENCH" ]; then
-        echo "check_universal.sh: $cpu failed, expected ${pair##*:} $EXPECTED_BENCH" >&2
+    if [ "$arch" != "${pair##*:}" ] || [ "$bench" != "$native_bench" ]; then
+        echo "check_universal.sh: $cpu failed, expected ${pair##*:} $native_bench" >&2
         tail -n 5 "$WORK/$cpu.compiler" "$WORK/$cpu.bench" >&2
         FAIL=1
     fi
