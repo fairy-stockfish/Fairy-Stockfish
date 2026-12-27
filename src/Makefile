@@ -1360,12 +1360,19 @@ endif
 #   make -j ARCH=x86-64-universal profile-build  # PGO (use RUN_PREFIX for intel SDE)
 #   make -j ARCH=arm64-universal build
 
-TEMP_DIR             := $(CURDIR)/temp_builds
+# Relative, since the absolute path may contain spaces
+TEMP_DIR             := temp_builds
 UNIVERSAL_EXE        := $(CURDIR)/$(EXE)
 
 ifeq ($(UNIVERSAL_BUILD),true)
 
-UNIVERSAL_SRC_DIR    := $(CURDIR)/universal
+ifneq ($(words $(CURDIR)),1)
+  ifeq ($(filter %clean,$(MAKECMDGOALS)),)
+    $(error Universal binaries can not be built in a path that contains spaces)
+  endif
+endif
+
+UNIVERSAL_SRC_DIR    := universal
 # The network is only embedded with nnue=yes
 ifneq ($(nnue),no)
   NNUE_EMBED_OBJ       := $(TEMP_DIR)/nnue_embed.o
@@ -1453,7 +1460,7 @@ else
 	OBJCOPY ?= objcopy
 endif
 
-.PHONY: build profile-build universal-clean
+.PHONY: build profile-build universalclean
 build:         UOBJ_TGT := universal-object-nopgo
 build:         $(UNIVERSAL_EXE)
 profile-build: UOBJ_TGT := universal-object-pgo
@@ -1462,21 +1469,27 @@ profile-build: $(UNIVERSAL_EXE)
 $(TEMP_DIR):
 	@mkdir -p $@
 
+# Everything is built again if the configuration changes
+UNIVERSAL_CONFIG = $(subst ',,$(ARCH) $(UOBJ_TGT) largeboards=$(largeboards) nnue=$(nnue) debug=$(debug) \
+                     optimize=$(optimize) all=$(all) $(CXX) $(SLICE_DEF) $(ENV_CXXFLAGS) $(EXTRACXXFLAGS) $(EXTRALDFLAGS))
+$(TEMP_DIR)/.config: FORCE | $(TEMP_DIR)
+	@echo '$(UNIVERSAL_CONFIG)' | cmp -s - $@ || echo '$(UNIVERSAL_CONFIG)' > $@
+
 ifneq ($(nnue),no)
 # Download nnue files once in src/ (reused by every sub-arch via --embed-dir).
 $(NET_SENTINEL): | $(TEMP_DIR)
 	@cd $(CURDIR) && $(SHELL) ../scripts/net.sh $(EMBED_DIR_SUPPORTED)
 	@touch $@
 
-$(NNUE_EMBED_OBJ): $(UNIVERSAL_SRC_DIR)/nnue_embed.cpp $(NET_SENTINEL) | $(TEMP_DIR)
+$(NNUE_EMBED_OBJ): $(UNIVERSAL_SRC_DIR)/nnue_embed.cpp $(NET_SENTINEL) $(TEMP_DIR)/.config | $(TEMP_DIR)
 	$(CXX) -O2 -std=c++17 -Wno-c++26-extensions $(SLICE_DEF) $(mac_target_flags) $(EXTRACXXFLAGS) $(EMBED_DIR) -c $< -o $@
 endif
 
-$(UNIVERSAL_ENTRY_OBJ): $(UNIVERSAL_ENTRY_SRC) | $(TEMP_DIR)
+$(UNIVERSAL_ENTRY_OBJ): $(UNIVERSAL_ENTRY_SRC) $(TEMP_DIR)/.config | $(TEMP_DIR)
 	$(CXX) -O2 -std=c++20 $(mac_target_flags) $(EXTRACXXFLAGS) -c $< -o $@
 
 # Symlink tracked top-level items from src/ into temp_builds/<arch>/.
-$(TEMP_DIR)/%/.setup: | $(TEMP_DIR)
+$(TEMP_DIR)/%/.setup: Makefile | $(TEMP_DIR)
 	@rm -rf $(TEMP_DIR)/$*
 	@mkdir -p $(TEMP_DIR)/$*
 	@$(foreach f,$(TRACKED_TOP),ln -s $(CURDIR)/$(f) $(TEMP_DIR)/$*/$(f);)
@@ -1485,11 +1498,11 @@ $(TEMP_DIR)/%/.setup: | $(TEMP_DIR)
 # Per-arch stockfish.o
 .SECONDARY: $(patsubst %,$(TEMP_DIR)/%/.setup,$(UNIVERSAL_ARCHES))
 
-$(TEMP_DIR)/%/stockfish.o: $(TEMP_DIR)/%/.setup $(NNUE_EMBED_OBJ) $(NET_SENTINEL)
+$(TEMP_DIR)/%/stockfish.o: $(TEMP_DIR)/%/.setup $(TEMP_DIR)/.config $(SRCS) $(HEADERS) $(NNUE_EMBED_OBJ) $(NET_SENTINEL)
 	+ENV_CXXFLAGS='$(ENV_CXXFLAGS) $(call arch-cxxflags,$*)' \
 	    $(MAKE) -C $(TEMP_DIR)/$* $(UOBJ_TGT) \
 	        ARCH=$* CXX=$(CXX) COMP=$(COMP) \
-	        NNUE_EMBED_OBJ=$(NNUE_EMBED_OBJ)
+	        NNUE_EMBED_OBJ=$(addprefix $(CURDIR)/,$(NNUE_EMBED_OBJ))
 ifeq ($(TARGET_KERNEL),Darwin)
 # Rename the initializer section
 	ld -r -rename_section __DATA __mod_init_func __DATA $(call arch-mac-section,$*) $@ -o $@.tmp

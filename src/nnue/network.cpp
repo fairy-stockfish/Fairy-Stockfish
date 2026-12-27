@@ -415,6 +415,11 @@ void Network::load_internal(const Variant* v) {
         }
     };
 
+#if defined(UNIVERSAL_BINARY_MACOS_X86_SLICE) && !defined(NNUE_EMBEDDING_OFF)
+    if (gEmbeddedNNUEData == nullptr)  // failed embedded load
+        return;
+#endif
+
     MemoryBuffer buffer(const_cast<char*>(reinterpret_cast<const char*>(gEmbeddedNNUEData)),
                         size_t(gEmbeddedNNUESize));
 
