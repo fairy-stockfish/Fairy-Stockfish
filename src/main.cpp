@@ -94,11 +94,12 @@ static bool run_build(int argc, char* argv[], BoardSizes::State& state) {
         mainEngine           = nullptr;
     }
 
-    // Leave the memory and the log file to the other build
+    // Leave the memory, the tablebase files and the log file to the other build
     if (switchBuild)
     {
         Threads.setupStates.reset();
         TT.release();
+        Tablebases::init("");
         start_logger("");
     }
     return switchBuild;

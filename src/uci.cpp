@@ -788,8 +788,7 @@ UCIEngine::UCIEngine(int argc_, char** argv_) :
     init_search_update_listeners();
 
     engine->load_networks();
-    engine->resize_threads();
-    engine->search_clear();  // After threads are up
+    engine->resize_threads();  // Also clears the histories and the hash table
 }
 
 UCIEngine::~UCIEngine() = default;
