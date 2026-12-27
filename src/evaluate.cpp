@@ -1701,7 +1701,7 @@ Value Eval::evaluate(const NNUE::Network&     network,
 // Trace scores are from white's point of view
 std::string Eval::trace(Position& pos, const NNUE::Network& network) {
 
-    if (pos.checkers())
+    if (pos.all_checkers())
         return "Final evaluation: none (in check)";
 
     if (pos.is_immediate_game_end())

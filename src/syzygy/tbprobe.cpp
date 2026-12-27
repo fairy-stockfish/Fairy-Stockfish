@@ -1680,7 +1680,8 @@ bool game_end(const Position& pos, size_t legalMoves, WDLScore& wdl) {
         return wdl = value_to_wdl(result), true;
 
     if (!legalMoves)
-        return wdl = value_to_wdl(pos.checkers() ? pos.checkmate_value() : pos.stalemate_value()),
+        return wdl =
+                 value_to_wdl(pos.all_checkers() ? pos.checkmate_value() : pos.stalemate_value()),
                true;
 
     return false;

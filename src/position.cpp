@@ -113,7 +113,7 @@ std::ostream& operator<<(std::ostream& os, const Position& pos) {
        << std::uppercase << std::setfill('0') << std::setw(16) << pos.key() << std::setfill(' ')
        << std::dec << "\nCheckers: ";
 
-    for (Bitboard b = pos.checkers(); b;)
+    for (Bitboard b = pos.all_checkers(); b;)
         os << UCI::square(pos, pop_lsb(b)) << " ";
 
     os << "\nChased: ";
@@ -642,7 +642,6 @@ void Position::set_check_info() const {
         if (AttackRiderTypes[movePt] & NON_SLIDING_RIDERS)
             st->nonSlidingRiders |= pieces(pt);
     }
-    st->shak         = st->checkersBB & (byTypeBB[KNIGHT] | byTypeBB[ROOK] | byTypeBB[BERS]);
     st->bikjang      = var->bikjangRule && ksq != SQ_NONE
                        ? bool(attacks_bb(sideToMove, ROOK, ksq, pieces()) & pieces(sideToMove, KING))
                        : false;
@@ -662,6 +661,10 @@ void Position::set_check_info() const {
                 st->pseudoRoyals |= pieces(~sideToMove, pt);
         }
     }
+    st->allCheckersBB = st->checkersBB;
+    if (var->extinctionPseudoRoyal)
+        checked_pseudo_royals(sideToMove, &st->allCheckersBB);
+    st->shak = st->allCheckersBB & (byTypeBB[KNIGHT] | byTypeBB[ROOK] | byTypeBB[BERS]);
 }
 
 
@@ -1211,8 +1214,9 @@ Bitboard Position::attackers_to(Square s, Bitboard occupied) const {
 }
 
 /// Position::checked_pseudo_royals computes a bitboard of
-/// all pseudo-royal pieces of a particular color that are in check
-Bitboard Position::checked_pseudo_royals(Color c) const {
+/// all pseudo-royal pieces of a particular color that are in check.
+/// If checkers is given, the pieces giving these checks are added to it.
+Bitboard Position::checked_pseudo_royals(Color c, Bitboard* checkers) const {
     assert(extinction_pseudo_royal());
     Bitboard checked            = 0;
     Bitboard pseudoRoyals       = st->pseudoRoyals & pieces(c);
@@ -1221,26 +1225,36 @@ Bitboard Position::checked_pseudo_royals(Color c) const {
     {
         Square sr = pop_lsb(pseudoRoyals);
         // skip if capturing this piece would blast any of the attacker's pseudo-royal pieces
-        if (!(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
-            && attackers_to(sr, ~c))
+        if (blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
+            continue;
+        if (Bitboard attackers = attackers_to(sr, ~c))
+        {
             checked |= sr;
+            if (checkers)
+                *checkers |= attackers;
+        }
     }
     // Look for duple check
     if (var->dupleCheck)
     {
         Bitboard allAttacked           = 0;
+        Bitboard allAttackers          = 0;
         Bitboard pseudoRoyalCandidates = st->pseudoRoyalCandidates & pieces(c);
         while (pseudoRoyalCandidates)
         {
-            Square sr = pop_lsb(pseudoRoyalCandidates);
-            if (!(blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr)))
-                && attackers_to(sr, ~c))
-                allAttacked |= sr;
-            else
-                // If at least one isn't attacked, it is not a duple check
+            Square   sr        = pop_lsb(pseudoRoyalCandidates);
+            Bitboard attackers = blast_on_capture() && (pseudoRoyalsTheirs & attacks_bb<KING>(sr))
+                                 ? Bitboard(0)
+                                 : attackers_to(sr, ~c);
+            // If at least one isn't attacked, it is not a duple check
+            if (!attackers)
                 return checked;
+            allAttacked |= sr;
+            allAttackers |= attackers;
         }
         checked |= allAttacked;
+        if (checkers)
+            *checkers |= allAttackers;
     }
     return checked;
 }
@@ -1265,6 +1279,38 @@ bool Position::legal(Move m) const {
          || (!drop_checks() && type_of(m) == DROP))
         && gives_check(m))
         return false;
+
+    // Illegal drop checks of pseudo-royal pieces, which are not detected by gives_check().
+    // Drops can not give discovered checks, so only consider the attacks of the dropped piece.
+    if (!drop_checks() && type_of(m) == DROP && var->extinctionPseudoRoyal)
+    {
+        Bitboard occupied         = pieces() | to;
+        Bitboard dropAttacks      = attacks_bb(us, type_of(moved_piece(m)), to, occupied);
+        Bitboard pseudoRoyalsOurs = st->pseudoRoyals & pieces(us);
+        if (extinction_piece_types() & type_of(moved_piece(m)))
+            pseudoRoyalsOurs |= to;
+        // Touching pseudo-royal pieces are immune
+        Bitboard immune = 0;
+        if (blast_on_capture())
+            for (Bitboard b = pseudoRoyalsOurs; b;)
+                immune |= attacks_bb<KING>(pop_lsb(b));
+        if (dropAttacks & st->pseudoRoyals & pieces(~us) & ~immune)
+            return false;
+        // Look for duple check
+        if (var->dupleCheck)
+        {
+            Bitboard pseudoRoyalCandidates = st->pseudoRoyalCandidates & pieces(~us);
+            bool     allCheck              = bool(pseudoRoyalCandidates);
+            while (allCheck && pseudoRoyalCandidates)
+            {
+                Square sr = pop_lsb(pseudoRoyalCandidates);
+                if ((immune & sr) || !((dropAttacks & sr) || attackers_to(sr, occupied, us)))
+                    allCheck = false;
+            }
+            if (allCheck)
+                return false;
+        }
+    }
 
     // Illegal quiet moves (mandatory drops take precedence over mandatory captures)
     if (must_capture() && !capture(m)
@@ -1856,10 +1902,6 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     assert(captured == NO_PIECE || color_of(captured) == (m.type_of() != CASTLING ? them : us));
     assert(type_of(captured) != KING);
 
-    if (check_counting() && givesCheck)
-        k ^= Zobrist::checks[us][st->checksRemaining[us]]
-           ^ Zobrist::checks[us][--(st->checksRemaining[us])];
-
     if (type_of(m) == CASTLING)
     {
         assert(type_of(pc) != NO_PIECE_TYPE);
@@ -2429,6 +2471,11 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     // Update king attacks used for fast check detection
     set_check_info();
 
+    // Update check count, also considering checks of pseudo-royal pieces
+    if (check_counting() && st->allCheckersBB)
+        st->key ^= Zobrist::checks[us][st->checksRemaining[us]]
+                 ^ Zobrist::checks[us][--(st->checksRemaining[us])];
+
     // Calculate the repetition info. It is the ply distance from the previous
     // occurrence of the same position, negative in the 3-fold case, or zero
     // if the position was not repeated.
@@ -2974,20 +3021,20 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 
     // n-move rule
     if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1)
-        && (!checkers() || MoveList<LEGAL>(*this).size()))
+        && (!all_checkers() || MoveList<LEGAL>(*this).size()))
     {
         int offset = 0;
         if (var->chasingRule == AXF_CHASING && st->pliesFromNull >= 20)
         {
             int        end       = std::min(st->rule50, st->pliesFromNull);
             StateInfo* stp       = st;
-            int        checkThem = bool(stp->checkersBB);
-            int        checkUs   = bool(stp->previous->checkersBB);
+            int        checkThem = bool(stp->allCheckersBB);
+            int        checkUs   = bool(stp->previous->allCheckersBB);
             for (int i = 2; i < end; i += 2)
             {
                 stp = stp->previous->previous;
-                checkThem += bool(stp->checkersBB);
-                checkUs += bool(stp->previous->checkersBB);
+                checkThem += bool(stp->allCheckersBB);
+                checkUs += bool(stp->previous->allCheckersBB);
             }
             offset = 2 * std::max(std::max(checkThem, checkUs) - 10, 0)
                    + 20 * (CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE);
@@ -3009,16 +3056,17 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 
         if (end >= 4)
         {
-            StateInfo* stp     = st->previous->previous;
-            int        cnt     = 0;
-            bool perpetualThem = var->perpetualCheckIllegal && st->checkersBB && stp->checkersBB;
-            bool perpetualUs =
-              var->perpetualCheckIllegal && st->previous->checkersBB && stp->previous->checkersBB;
+            StateInfo* stp = st->previous->previous;
+            int        cnt = 0;
+            bool       perpetualThem =
+              var->perpetualCheckIllegal && st->allCheckersBB && stp->allCheckersBB;
+            bool perpetualUs = var->perpetualCheckIllegal && st->previous->allCheckersBB
+                            && stp->previous->allCheckersBB;
             Bitboard chaseThem = undo_move_board(st->chased, st->previous->move) & stp->chased;
             Bitboard chaseUs =
               undo_move_board(st->previous->chased, stp->move) & stp->previous->chased;
             int moveRepetition = var->moveRepetitionIllegal && type_of(st->move) == NORMAL
-                                  && !st->previous->checkersBB && !stp->previous->checkersBB
+                                  && !st->previous->allCheckersBB && !stp->previous->allCheckersBB
                                   && (board_bb(~side_to_move(), type_of(piece_on(to_sq(st->move))))
                                       & board_bb(side_to_move(), KING))
                                  ? (stp->move == reverse_move(st->move) ? 2
@@ -3031,7 +3079,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
                 // Janggi repetition rule
                 if (moveRepetition > 0)
                 {
-                    if (i + 1 <= end && stp->previous->previous->previous->checkersBB)
+                    if (i + 1 <= end && stp->previous->previous->previous->allCheckersBB)
                         moveRepetition = 0;
                     else if (moveRepetition < 4)
                     {
@@ -3060,7 +3108,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
                     chaseThem = undo_move_board(chaseThem, stp->previous->move)
                               & stp->previous->previous->chased;
                 stp = stp->previous->previous;
-                perpetualThem &= bool(stp->checkersBB);
+                perpetualThem &= bool(stp->allCheckersBB);
 
                 // Return a draw score if a position repeats once earlier but strictly
                 // after the root, or repeats twice before or at the root.
@@ -3087,7 +3135,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 
                 if (i + 1 <= end)
                 {
-                    perpetualUs &= bool(stp->previous->checkersBB);
+                    perpetualUs &= bool(stp->previous->allCheckersBB);
                     chaseUs = undo_move_board(chaseUs, stp->move) & stp->previous->chased;
                 }
             }
@@ -3097,7 +3145,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
     // counting rules
     if (counting_rule() && st->countingLimit
         && counting_ply(countStarted) > counting_limit(countStarted)
-        && (!checkers() || MoveList<LEGAL>(*this).size()))
+        && (!all_checkers() || MoveList<LEGAL>(*this).size()))
     {
         result = VALUE_DRAW;
         return true;
@@ -3105,7 +3153,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
 
     // sittuyin stalemate due to optional promotion (3.9 c.7)
     if (sittuyin_promotion() && count<ALL_PIECES>(sideToMove) == 2 && count<PAWN>(sideToMove) == 1
-        && !checkers())
+        && !all_checkers())
     {
         bool promotionsOnly = true;
         for (const auto& m : MoveList<LEGAL>(*this))
@@ -3351,7 +3399,7 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
     }
 
     // Failing to checkmate with virtual pieces is a loss
-    if (two_boards() && !checkers())
+    if (two_boards() && !all_checkers())
     {
         int virtualCount = 0;
         for (PieceSet ps = piece_types(); ps;)
