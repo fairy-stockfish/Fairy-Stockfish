@@ -17,6 +17,7 @@
 */
 
 #include "misc.h"
+#include "boardsizes.h"
 
 #include <array>
 #include <atomic>
@@ -84,7 +85,7 @@ class Logger {
     Tie      in, out;
 
    public:
-    static void start(const std::string& fname) {
+    static void start(const std::string& fname, bool append = false) {
 
         static Logger l;
 
@@ -97,7 +98,7 @@ class Logger {
 
         if (!fname.empty())
         {
-            l.file.open(fname, ifstream::out);
+            l.file.open(fname, append ? ofstream::app : ofstream::out);
 
             if (!l.file.is_open())
             {
@@ -158,9 +159,9 @@ string engine_info(bool to_uci, bool to_xboard) {
 #endif
     }
 
-#ifdef LARGEBOARDS
-    ss << " LB";
-#endif
+    // A binary with both board sizes is not specific to large boards
+    if (IsLargeBoards && !otherBuild)
+        ss << " LB";
 
     if (!to_xboard)
         ss << (to_uci ? "\nid author " : " by ") << "Fabian Fichter";
@@ -440,7 +441,7 @@ void sync_cout_start() { std::cout << IO_LOCK; }
 void sync_cout_end() { std::cout << IO_UNLOCK; }
 
 /// Trampoline helper to avoid moving Logger to misc.h
-void start_logger(const std::string& fname) { Logger::start(fname); }
+void start_logger(const std::string& fname, bool append) { Logger::start(fname, append); }
 
 
 #ifdef NO_PREFETCH

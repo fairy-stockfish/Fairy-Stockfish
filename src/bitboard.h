@@ -36,6 +36,7 @@ namespace Bitboards {
 
 void        init_pieces();
 void        init();
+void        init_squares();
 std::string pretty(Bitboard b);
 
 }  // namespace Stockfish::Bitboards

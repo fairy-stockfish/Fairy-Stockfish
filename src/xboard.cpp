@@ -163,6 +163,30 @@ void StateMachine::setboard(std::string fen) {
             &states->back(), nullptr);
 }
 
+void StateMachine::save(BoardSizes::State& state) const {
+    state.playColor = playColor;
+    for (Color c : {WHITE, BLACK})
+    {
+        state.time[c] = limits.time[c];
+        state.inc[c]  = limits.inc[c];
+    }
+    state.movetime  = limits.movetime;
+    state.movestogo = limits.movestogo;
+    state.depth     = limits.depth;
+}
+
+void StateMachine::restore(const BoardSizes::State& state) {
+    playColor = Color(state.playColor);
+    for (Color c : {WHITE, BLACK})
+    {
+        limits.time[c] = state.time[c];
+        limits.inc[c]  = state.inc[c];
+    }
+    limits.movetime  = state.movetime;
+    limits.movestogo = state.movestogo;
+    limits.depth     = state.depth;
+}
+
 // do_move() is called when engine needs to apply a move when using XBoard protocol.
 
 void StateMachine::do_move(Move m) {
@@ -258,7 +282,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     if (token == "protover")
     {
         std::string vars = "chess";
-        for (std::string v : variants.get_keys())
+        for (std::string v : all_variants())
             if (v != "chess")
                 vars += "," + v;
         sync_cout << "feature setboard=1 usermove=1 time=1 memory=1 smp=1 colors=0 draw=0 "
@@ -330,7 +354,11 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     {
         stop();
         if (is >> token)
+        {
+            if (switch_build_for(token))
+                return;
             Options["UCI_Variant"] = token;
+        }
         setboard();
     }
     else if (token == "force" || token == "result")
@@ -486,6 +514,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             bool thinking = stop();
             if (Options[name].get_type() == "check")
                 value = value == "1" ? "true" : "false";
+            if (&Options[name] == &Options["UCI_Variant"] && switch_build_for(value))
+                return;
             Options[name] = value;
             if (Options["UCI_AnalyseMode"])
                 go(analysisLimits);

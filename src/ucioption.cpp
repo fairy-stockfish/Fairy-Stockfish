@@ -114,10 +114,9 @@ static void on_variant_path(const Option& o) {
     std::string       path;
 
     while (std::getline(ss, path, SepChar))
-        variants.parse<false>(path);
+        load_variants(path, true);
 
-    reset_variant_cache();
-    Options["UCI_Variant"].set_combo(variants.get_keys());
+    Options["UCI_Variant"].set_combo(all_variants());
 }
 static void on_variant_set(const Option& o) {
     Eval::isChessVariant = o == "chess";
@@ -239,7 +238,7 @@ void init(OptionsMap& o) {
     o["Move Overhead"] << Option(10, 0, 5000);
     o["nodestime"] << Option(0, 0, 10000);
     o["UCI_Chess960"] << Option(false);
-    o["UCI_Variant"] << Option("chess", variants.get_keys(), on_variant_change);
+    o["UCI_Variant"] << Option("chess", all_variants(), on_variant_change);
     o["UCI_AnalyseMode"] << Option(false);
     o["UCI_LimitStrength"] << Option(false);
     o["UCI_Elo"] << Option(1350, 500, 2850);

@@ -26,6 +26,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include "benchmark.h"
 #include "engine.h"
@@ -110,11 +111,15 @@ static void setoption(istringstream& is) {
     while (is >> token)
         value += (value.empty() ? "" : " ") + token;
 
-    if (Options.count(name))
-        Options[name] = value;
-    // Deal with option name aliases in UCI dialects
-    else if (is_valid_option(Options, name))
-        Options[name] = value;
+    // Also deal with option name aliases in UCI dialects
+    if (Options.count(name) || is_valid_option(Options, name))
+    {
+        auto& option = Options[name];
+        // The build with the other board size executes the command again
+        if (&option == &Options["UCI_Variant"] && switch_build_for(value))
+            return;
+        option = value;
+    }
     else
         sync_cout << "No such option: " << name << sync_endl;
 }
@@ -208,6 +213,13 @@ void UCIEngine::bench(istream& args) {
     string   token;
     uint64_t num, nodes = 0, cnt = 1;
 
+    // The build with the other board size runs the bench if the variant belongs to it
+    const streampos start = args.tellg();
+    if ((args >> token) && switch_build_for(token))
+        return;
+    args.clear();
+    args.seekg(start);
+
     vector<string> list = setup_bench(pos, args);
     num                 = count_if(list.begin(), list.end(),
                                    [](const string& s) { return s.find("go ") == 0 || s.find("eval") == 0; });
@@ -243,7 +255,15 @@ void UCIEngine::bench(istream& args) {
                 engine->trace_eval();
         }
         else if (token == "setoption")
+        {
             setoption(is);
+            // Only possible with a file of positions that selects another variant
+            if (!switchVariant.empty())
+            {
+                cerr << "Variant '" << switchVariant << "' needs a separate bench." << endl;
+                switchVariant.clear();
+            }
+        }
         else if (token == "position")
             position(is);
         else if (token == "ucinewgame")
@@ -294,8 +314,9 @@ void UCIEngine::benchmark(std::istream& args) {
     setoption(ss);
     ss = std::istringstream("name Hash value " + std::to_string(setup.ttSize));
     setoption(ss);
-    ss = std::istringstream("name UCI_Variant value chess");
-    setoption(ss);
+    // Set directly to stay in this build of a binary with both board sizes
+    Options["UCI_Variant"] = std::string("chess");
+
     ss = std::istringstream("name UCI_Chess960 value false");
     setoption(ss);
 
@@ -433,8 +454,8 @@ void UCIEngine::benchmark(std::istream& args) {
 
     // Restore the variant and leave its start position, since the benchmark
     // positions are chess positions
-    ss = std::istringstream("name UCI_Variant value " + previousVariant);
-    setoption(ss);
+    Options["UCI_Variant"] = previousVariant;
+
     ss = std::istringstream(std::string("name UCI_Chess960 value ")
                             + (previousChess960 ? "true" : "false"));
     setoption(ss);
@@ -487,11 +508,11 @@ static void load(istringstream& is, bool check = false) {
         while (std::getline(cin, line) && line != token)
             ss << line << std::endl;
         if (check)
-            variants.parse_istream<true>(ss);
+            check_variants(ss.str(), false);
         else
         {
-            variants.parse_istream<false>(ss);
-            Options["UCI_Variant"].set_combo(variants.get_keys());
+            load_variants(ss.str(), false);
+            Options["UCI_Variant"].set_combo(all_variants());
         }
     }
     else
@@ -501,7 +522,7 @@ static void load(istringstream& is, bool check = false) {
         if (end != std::string::npos)
         {
             if (check)
-                variants.parse<true>(token.erase(end + 1));
+                check_variants(token.erase(end + 1), true);
             else
                 Options["VariantPath"] = token.erase(end + 1);
         }
@@ -535,7 +556,7 @@ void print_thread_binding_information(const Engine& engine) {
     }
 }
 
-void UCIEngine::loop() {
+bool UCIEngine::loop(BoardSizes::State& state) {
 
     Position& pos = engine->position();
     string    token, cmd;
@@ -547,7 +568,16 @@ void UCIEngine::loop() {
     // UCCI banmoves state
     std::vector<Move> banmoves = {};
 
-    if (argc > 1 && (std::strcmp(argv[1], "noautoload") == 0))
+    // Continue with the command that the build with the other board size has read
+    bool resume = !state.command.empty();
+    if (resume)
+    {
+        cmd = state.command;
+        if (!state.oneShot)
+            argc = 1;
+        XBoard::stateMachine->restore(state);
+    }
+    else if (argc > 1 && (std::strcmp(argv[1], "noautoload") == 0))
     {
         cmd  = "";
         argc = 1;
@@ -562,7 +592,7 @@ void UCIEngine::loop() {
 
     do
     {
-        if (argc == 1
+        if (!std::exchange(resume, false) && argc == 1
             && !getline(cin, cmd))  // Wait for an input or an end-of-file (EOF) indication
             cmd = "quit";
 
@@ -598,21 +628,19 @@ void UCIEngine::loop() {
                 engine->set_ponderhit(false);
             }
 
-            CurrentProtocol       = token == "uci"
-                                    ? (CurrentProtocol == UCI_CYCLONE ? UCI_CYCLONE : UCI_GENERAL)
-                                  : token == "ucicyclone" ? UCI_CYCLONE
-                                  : token == "usi"        ? USI
-                                  : token == "ucci"       ? UCCI
-                                                          : XBOARD;
-            string defaultVariant = string(
-#ifdef LARGEBOARDS
-              CurrentProtocol == USI                                      ? "shogi"
-              : CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE ? "xiangqi"
-#else
-              CurrentProtocol == USI                                      ? "minishogi"
-              : CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE ? "minixiangqi"
-#endif
-                                                                          : "chess");
+            CurrentProtocol = token == "uci"
+                              ? (CurrentProtocol == UCI_CYCLONE ? UCI_CYCLONE : UCI_GENERAL)
+                            : token == "ucicyclone" ? UCI_CYCLONE
+                            : token == "usi"        ? USI
+                            : token == "ucci"       ? UCCI
+                                                    : XBOARD;
+            string defaultVariant =
+              string(CurrentProtocol == USI ? (supports_large_boards() ? "shogi" : "minishogi")
+                     : CurrentProtocol == UCCI || CurrentProtocol == UCI_CYCLONE
+                       ? (supports_large_boards() ? "xiangqi" : "minixiangqi")
+                       : "chess");
+            if (switch_build_for(defaultVariant))
+                break;
             Options["UCI_Variant"].set_default(defaultVariant);
             // The XBoard state machine sets up its position without a thread
             if (CurrentProtocol == XBOARD)
@@ -687,17 +715,18 @@ void UCIEngine::loop() {
         // UCI-Cyclone omits the "position" keyword
         else if (token == "fen" || token == "startpos")
         {
-#ifdef LARGEBOARDS
-            if (CurrentProtocol == UCI_GENERAL && Options["UCI_Variant"] == "chess")
+            if (supports_large_boards() && CurrentProtocol == UCI_GENERAL
+                && Options["UCI_Variant"] == "chess")
             {
                 // Changing the default variant waits for the search to finish
                 engine->stop();
                 engine->wait_for_search_finished();
 
                 CurrentProtocol = UCI_CYCLONE;
+                if (switch_build_for("xiangqi"))
+                    break;
                 Options["UCI_Variant"].set_default("xiangqi");
             }
-#endif
             is.seekg(0);
             position(is);
         }
@@ -715,10 +744,28 @@ void UCIEngine::loop() {
             sync_cout << "Unknown command: '" << cmd << "'. Type help for more information."
                       << sync_endl;
 
-    } while (token != "quit" && argc == 1);  // The command-line arguments are one-shot
+        // The command-line arguments are one-shot
+    } while (switchVariant.empty() && token != "quit" && argc == 1);
 
     if (CurrentProtocol == XBOARD)
         XBoard::stateMachine->finish();
+
+    if (switchVariant.empty())
+        return false;
+
+    // Leave the state for the build with the other board size
+    engine->stop();
+    engine->wait_for_search_finished();
+    state.command  = cmd;
+    state.oneShot  = argc > 1;
+    state.variant  = std::exchange(switchVariant, {});
+    state.protocol = CurrentProtocol;
+    state.options.clear();
+    for (const auto& [name, option] : Options)
+        if (option.get_type() != "button" && name != "UCI_Variant")
+            state.options[name] = std::string(option);
+    XBoard::stateMachine->save(state);
+    return true;
 }
 
 

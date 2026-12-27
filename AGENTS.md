@@ -36,6 +36,9 @@ make -j2 ARCH=x86-64 largeboards=yes build
 
 # Binary that selects the best architecture at runtime (also arm64-universal)
 make -j2 ARCH=x86-64-universal build
+
+# The same with 8x8 and large boards in one binary, which switches with the variant
+make -j2 ARCH=x86-64-universal build largeboards=both
 ```
 
 ### Python Bindings (pyffish)

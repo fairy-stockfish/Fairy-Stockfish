@@ -358,10 +358,10 @@ void Bitboards::init_pieces() {
 }
 
 
-/// Bitboards::init() initializes various bitboard tables. It is called at
-/// startup and relies on global objects to be already zero-initialized.
+/// Bitboards::init_squares() initializes the tables of the squares and board sizes, which
+/// is all that the parser of the variants needs. It is called at startup.
 
-void Bitboards::init() {
+void Bitboards::init_squares() {
 
     for (unsigned i = 0; i < (1 << 16); ++i)
         PopCnt16[i] = uint8_t(std::bitset<16>(i).count());
@@ -374,6 +374,14 @@ void Bitboards::init() {
             BoardSizeBB[f][r] = forward_file_bb(BLACK, make_square(f, r))
                               | SquareBB[make_square(f, r)]
                               | (f > FILE_A ? BoardSizeBB[f - 1][r] : Bitboard(0));
+}
+
+/// Bitboards::init() initializes various bitboard tables. It is called at
+/// startup and relies on global objects to be already zero-initialized.
+
+void Bitboards::init() {
+
+    init_squares();
 
     for (Square s1 = SQ_A1; s1 <= SQ_MAX; ++s1)
         for (Square s2 = SQ_A1; s2 <= SQ_MAX; ++s2)

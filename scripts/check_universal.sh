@@ -2,7 +2,8 @@
 
 # Verify that the x86-64 or arm64 universal binary selects the correct per-arch
 # build for a range of CPUs emulated by qemu-user, and that all of them have the
-# same bench.
+# same bench. A binary with both board sizes (largeboards=both) is also checked with
+# a large variant.
 #
 # qemu does not emulate AVX-512 and AVX-VNNI, so the builds for these are only
 # covered if the CPU running this script supports them.
@@ -43,8 +44,19 @@ field() {
     awk -F: -v name="$1" '$0 ~ name { gsub(/[[:space:]]/, "", $2); print $2; exit }'
 }
 
+# Usage: bench COMMAND..., prints the number of nodes for chess, and for a large
+# variant if the engine supports it
+bench() {
+    "$@" bench 2>&1 | field "Nodes searched"
+    if [ -n "$LARGE" ]; then
+        "$@" bench xiangqi 2>&1 | field "Nodes searched"
+    fi
+}
+
+LARGE=$(echo uci | "$STOCKFISH_EXE" | grep -o "var xiangqi" || true)
+
 native_arch=$("$STOCKFISH_EXE" compiler 2>&1 | field "Compilation architecture")
-native_bench=$("$STOCKFISH_EXE" bench 2>&1 | field "Nodes searched")
+native_bench=$(echo $(bench "$STOCKFISH_EXE"))
 echo "native: $native_arch $native_bench"
 : "${EXPECTED_BENCH:=$native_bench}"
 
@@ -62,6 +74,9 @@ for pair in $PAIRS; do
     (
         "$QEMU" -cpu "$cpu" "$STOCKFISH_EXE" compiler > "$WORK/$cpu.compiler" 2>&1 || true
         "$QEMU" -cpu "$cpu" "$STOCKFISH_EXE" bench > "$WORK/$cpu.bench" 2>&1 || true
+        if [ -n "$LARGE" ]; then
+            "$QEMU" -cpu "$cpu" "$STOCKFISH_EXE" bench xiangqi > "$WORK/$cpu.large" 2>&1 || true
+        fi
     ) &
 done
 wait
@@ -70,6 +85,9 @@ for pair in $PAIRS; do
     cpu=${pair%%:*}
     arch=$(field "Compilation architecture" < "$WORK/$cpu.compiler")
     bench=$(field "Nodes searched" < "$WORK/$cpu.bench")
+    if [ -n "$LARGE" ]; then
+        bench="$bench $(field "Nodes searched" < "$WORK/$cpu.large")"
+    fi
     echo "$cpu: $arch $bench"
     if [ "$arch" != "${pair##*:}" ] || [ "$bench" != "$EXPECTED_BENCH" ]; then
         echo "check_universal.sh: $cpu failed, expected ${pair##*:} $EXPECTED_BENCH" >&2

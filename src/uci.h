@@ -28,6 +28,7 @@
 #include <string_view>
 #include <vector>
 
+#include "boardsizes.h"
 #include "search.h"
 #include "types.h"
 
@@ -87,6 +88,7 @@ class Option {
     bool              operator!=(const char*) const;
     void              set_combo(std::vector<std::string> newComboValues);
     void              set_default(std::string newDefault);
+    void              set_value(const std::string& v) { currentValue = v; }  // no on_change
     const std::string get_type() const;
 
    private:
@@ -139,7 +141,9 @@ class UCIEngine {
     UCIEngine(int argc, char** argv);
     ~UCIEngine();
 
-    void loop();
+    // Continues with the state if it contains a command. Returns true if the build
+    // with the other board size has to continue with the state.
+    bool loop(BoardSizes::State& state);
 
     Engine& get_engine() { return *engine; }
 

@@ -138,15 +138,9 @@ jobs:
 
       - name: make
         run: |
-          cd src && make -j4 ${{ matrix.config.target }}
+          cd src && make -j4 ${{ matrix.config.target }} largeboards=both
           strip stockfish${{ matrix.config.ext }}
           mv stockfish${{ matrix.config.ext }} fairy-stockfish_${{ matrix.config.name }}-universal${{ matrix.config.ext }}
-
-      - name: make largeboards
-        run: |
-          cd src && make clean && make -j4 ${{ matrix.config.target }} largeboards=yes
-          strip stockfish${{ matrix.config.ext }}
-          mv stockfish${{ matrix.config.ext }} fairy-stockfish-largeboards_${{ matrix.config.name }}-universal${{ matrix.config.ext }}
 
       - name: Check architecture selection
         if: matrix.config.qemu
@@ -158,7 +152,7 @@ jobs:
 
       - name: Run the Windows binary
         if: runner.os == 'Windows'
-        run: for f in src/fairy-stockfish*; do $f compiler; $f bench 2>&1 | grep "Nodes searched"; done
+        run: for f in src/fairy-stockfish*; do $f compiler; for v in "" xiangqi; do $f bench $v 2>&1 | grep "Nodes searched"; done; done
 
       - uses: actions/upload-artifact@v7
         with:
