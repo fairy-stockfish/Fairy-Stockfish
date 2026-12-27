@@ -312,6 +312,15 @@ bool Network::save(const std::optional<std::string>& filename) const {
     std::string actualFilename;
     std::string msg;
 
+    // Check this before the file is opened, since that clears an existing file
+    if (evalFile.current.empty() || evalFile.current == "None" || !impl)
+    {
+        msg = "Failed to export a net. No network file is currently loaded";
+
+        sync_cout << msg << sync_endl;
+        return false;
+    }
+
     if (filename.has_value())
         actualFilename = filename.value();
     else
