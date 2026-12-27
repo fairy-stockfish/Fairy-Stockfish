@@ -50,6 +50,7 @@ class StateMachine {
     void              ponder();
     void              start_pending_ponder();
     bool              stop(bool abort = true);
+    void              finish();
     void              setboard(std::string fen = "");
     void              do_move(Move m);
     void              undo_move();
@@ -57,6 +58,7 @@ class StateMachine {
     void              process_command(std::string token, std::istringstream& is);
     bool              moveAfterSearch;
     std::atomic<Move> ponderMove;
+    std::atomic<int>  ponderThreads{0};  // Running threads of start_pending_ponder()
 
    private:
     std::mutex         mutex;
