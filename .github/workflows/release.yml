@@ -100,3 +100,69 @@ jobs:
           path: src/fairy-stockfish*
           if-no-files-found: error
           compression-level: 9
+
+  # Binaries that select the best architecture at runtime
+  universal:
+    name: universal (${{ matrix.config.name }})
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { name: linux-x86-64, os: ubuntu-24.04, target: build ARCH=x86-64-universal COMP=gcc, qemu: x86-64, shell: bash }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, target: build ARCH=arm64-universal COMP=gcc, qemu: arm64, shell: bash }
+          - { name: windows-x86-64, os: windows-2022, target: build ARCH=x86-64-universal COMP=mingw, ext: .exe, shell: "msys2 {0}" }
+          - { name: macos, os: macos-15, target: macos-lipo COMP=clang, shell: bash }
+    defaults:
+      run:
+        shell: ${{ matrix.config.shell }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup msys and install required packages
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: mingw64
+          install: mingw-w64-x86_64-gcc make git
+
+      - name: Install qemu
+        if: matrix.config.qemu
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+
+      # The x86-64 part is run under Rosetta by the check
+      - name: Install Rosetta
+        if: runner.os == 'macOS'
+        run: softwareupdate --install-rosetta --agree-to-license
+
+      - name: make
+        run: |
+          cd src && make -j4 ${{ matrix.config.target }}
+          strip stockfish${{ matrix.config.ext }}
+          mv stockfish${{ matrix.config.ext }} fairy-stockfish_${{ matrix.config.name }}-universal${{ matrix.config.ext }}
+
+      - name: make largeboards
+        run: |
+          cd src && make clean && make -j4 ${{ matrix.config.target }} largeboards=yes
+          strip stockfish${{ matrix.config.ext }}
+          mv stockfish${{ matrix.config.ext }} fairy-stockfish-largeboards_${{ matrix.config.name }}-universal${{ matrix.config.ext }}
+
+      - name: Check architecture selection
+        if: matrix.config.qemu
+        run: for f in src/fairy-stockfish*; do scripts/check_universal.sh $f ${{ matrix.config.qemu }}; done
+
+      - name: Check both parts of the macOS binary
+        if: runner.os == 'macOS'
+        run: for f in src/fairy-stockfish*; do scripts/check_universal_macos.sh $f; done
+
+      - name: Run the Windows binary
+        if: runner.os == 'Windows'
+        run: for f in src/fairy-stockfish*; do $f compiler; $f bench 2>&1 | grep "Nodes searched"; done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fairy-stockfish-${{ matrix.config.name }}-universal
+          path: src/fairy-stockfish*
+          if-no-files-found: error
+          compression-level: 9
