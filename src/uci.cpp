@@ -273,7 +273,11 @@ void UCIEngine::benchmark(std::istream& args) {
     engine->set_on_iter([](const auto&) {});
     engine->set_on_update_no_moves([](const auto&) {});
     engine->set_on_bestmove([](const auto&, const auto&) {});
-    engine->set_on_verify_networks([](const auto&) {});
+    // The engine terminates after an error, so show at least these messages
+    engine->set_on_verify_networks([](std::string_view msg) {
+        if (msg.substr(0, 6) == "ERROR:")
+            std::cerr << '\n' << msg << std::flush;
+    });
 
     const std::string previousVariant  = Options["UCI_Variant"];
     const bool        previousChess960 = Options["UCI_Chess960"];
