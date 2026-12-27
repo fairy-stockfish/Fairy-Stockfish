@@ -77,10 +77,13 @@ struct CpuFeatures {
     bool sse41;            // SSE4.1
     bool popcnt;           // POPCNT
     bool avx2;             // AVX2
+    bool bmi1;             // BMI1
     bool bmi2;             // BMI2 (may be slow on AMD Excavator and Zen/Zen+/Zen2)
     bool avx512f;          // AVX-512 Foundation
     bool avx512vl;         // AVX-512 Vector Length extensions
     bool avx512bw;         // AVX-512 Byte and Word instructions
+    bool avx512dq;         // AVX-512 Doubleword and Quadword instructions
+    bool avx512cd;         // AVX-512 Conflict Detection
     bool avx512vnni;       // AVX-512 Vector Neural Network Instructions
     bool avx512ifma;       // AVX-512 Integer Fused Multiply-Add
     bool avx512vbmi;       // AVX-512 Vector Bit Manipulation Instructions
@@ -110,10 +113,13 @@ static CpuFeatures query_cpu_features() {
       .sse41           = (bool) __builtin_cpu_supports("sse4.1"),
       .popcnt          = (bool) __builtin_cpu_supports("popcnt"),
       .avx2            = (bool) __builtin_cpu_supports("avx2"),
+      .bmi1            = (bool) __builtin_cpu_supports("bmi"),
       .bmi2            = (bool) __builtin_cpu_supports("bmi2"),
       .avx512f         = (bool) __builtin_cpu_supports("avx512f"),
       .avx512vl        = (bool) __builtin_cpu_supports("avx512vl"),
       .avx512bw        = (bool) __builtin_cpu_supports("avx512bw"),
+      .avx512dq        = (bool) __builtin_cpu_supports("avx512dq"),
+      .avx512cd        = (bool) __builtin_cpu_supports("avx512cd"),
       .avx512vnni      = (bool) __builtin_cpu_supports("avx512vnni"),
       .avx512ifma      = (bool) __builtin_cpu_supports("avx512ifma"),
       .avx512vbmi      = (bool) __builtin_cpu_supports("avx512vbmi"),
@@ -128,18 +134,20 @@ static CpuFeatures query_cpu_features() {
 }
 
 
-// Selects the most capable ISA variant supported by this CPU and OS
+// Selects the most capable ISA variant supported by this CPU and OS. All instruction sets
+// that the Makefile enables for a build have to be checked, since virtual machines can hide
+// some of them.
 static int dispatch(const CpuFeatures& f, int argc, char* argv[]) {
     if (!f.sse41 || !f.popcnt)
         return entry_x86_64(argc, argv);
 
-    if (!f.avx2)
+    if (!f.avx2 || !f.bmi1)
         return entry_x86_64_sse41_popcnt(argc, argv);
 
     if (!f.bmi2 || has_slow_bmi2())
         return entry_x86_64_avx2(argc, argv);
 
-    if (!f.avx512f || !f.avx512vl || !f.avx512bw)
+    if (!f.avx512f || !f.avx512vl || !f.avx512bw || !f.avx512dq)
     {
         if (f.avxvnni)
             return entry_x86_64_avxvnni(argc, argv);
@@ -150,7 +158,8 @@ static int dispatch(const CpuFeatures& f, int argc, char* argv[]) {
         return entry_x86_64_avx512(argc, argv);
 
     // AVX512ICL requires the full Icelake-client feature suite
-    if (!f.avx512ifma          //
+    if (!f.avx512cd            //
+        || !f.avx512ifma       //
         || !f.avx512vbmi       //
         || !f.avx512vbmi2      //
         || !f.avx512vpopcntdq  //

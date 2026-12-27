@@ -1372,11 +1372,20 @@ ifneq ($(words $(CURDIR)),1)
   endif
 endif
 
+# The builds for the architectures are extracted from the output of the link time
+# optimization, which is disabled by debug=yes and optimize=no
+ifneq ($(debug)-$(optimize),no-yes)
+  ifeq ($(filter %clean,$(MAKECMDGOALS)),)
+    $(error Universal binaries can not be built with debug=yes or optimize=no. Use a single architecture instead)
+  endif
+endif
+
 UNIVERSAL_SRC_DIR    := universal
 # The network is only embedded with nnue=yes
 ifneq ($(nnue),no)
   NNUE_EMBED_OBJ       := $(TEMP_DIR)/nnue_embed.o
   NET_SENTINEL         := $(TEMP_DIR)/.net-done
+  NET_NAME             := $(shell grep -oE 'nn-[0-9a-f]+\.nnue' evaluate.h | head -1)
 endif
 
 ifeq ($(arch),x86_64)
@@ -1477,11 +1486,14 @@ $(TEMP_DIR)/.config: FORCE | $(TEMP_DIR)
 
 ifneq ($(nnue),no)
 # Download nnue files once in src/ (reused by every sub-arch via --embed-dir).
-$(NET_SENTINEL): | $(TEMP_DIR)
-	@cd $(CURDIR) && $(SHELL) ../scripts/net.sh $(EMBED_DIR_SUPPORTED)
-	@touch $@
+# The file with the name of the network is only written if the network changed.
+$(NET_SENTINEL): FORCE | $(TEMP_DIR)
+	@$(SHELL) ../scripts/net.sh
+	@if [ "$$(cat $@ 2>/dev/null)" != "$(NET_NAME)" ] || [ "$(NET_NAME)" -nt $@ ]; then \
+	    echo "$(NET_NAME)" > $@; fi
 
 $(NNUE_EMBED_OBJ): $(UNIVERSAL_SRC_DIR)/nnue_embed.cpp $(NET_SENTINEL) $(TEMP_DIR)/.config | $(TEMP_DIR)
+	@$(SHELL) ../scripts/net.sh $(EMBED_DIR_SUPPORTED)
 	$(CXX) -O2 -std=c++17 -Wno-c++26-extensions $(SLICE_DEF) $(mac_target_flags) $(EXTRACXXFLAGS) $(EMBED_DIR) -c $< -o $@
 endif
 

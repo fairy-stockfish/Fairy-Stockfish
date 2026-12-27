@@ -22,9 +22,11 @@ EXPECTED_BENCH=${3:-}
 case $2 in
 x86-64)
     QEMU=qemu-x86_64
-    # EPYC (Zen) supports BMI2, but its pext is slow
+    # EPYC (Zen) supports BMI2, but its pext is slow. Virtual machines can hide
+    # some instruction sets, e.g., BMI.
     PAIRS="qemu64:x86-64 Nehalem:x86-64-sse41-popcnt SandyBridge:x86-64-sse41-popcnt
-           EPYC:x86-64-avx2 Haswell:x86-64-bmi2"
+           EPYC:x86-64-avx2 Haswell:x86-64-bmi2 Haswell,-bmi1,-bmi2:x86-64-sse41-popcnt
+           Haswell,-bmi2:x86-64-avx2"
     ;;
 arm64)
     QEMU=qemu-aarch64
