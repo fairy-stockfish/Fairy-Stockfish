@@ -90,6 +90,8 @@ class Option {
     void              set_default(std::string newDefault);
     void              set_value(const std::string& v) { currentValue = v; }  // no on_change
     const std::string get_type() const;
+    // The current value of an option of any type as text
+    const std::string& get_value() const { return currentValue; }
 
    private:
     friend std::ostream& operator<<(std::ostream&, const OptionsMap&);

@@ -260,8 +260,10 @@ void UCIEngine::bench(istream& args) {
             // Only possible with a file of positions that selects another variant
             if (!switchVariant.empty())
             {
-                cerr << "Variant '" << switchVariant << "' needs a separate bench." << endl;
+                cerr << "Bench aborted: variant '" << switchVariant
+                     << "' has a different board size and needs a separate bench." << endl;
                 switchVariant.clear();
+                return;
             }
         }
         else if (token == "position")
@@ -763,7 +765,7 @@ bool UCIEngine::loop(BoardSizes::State& state) {
     state.options.clear();
     for (const auto& [name, option] : Options)
         if (option.get_type() != "button" && name != "UCI_Variant")
-            state.options[name] = std::string(option);
+            state.options[name] = option.get_value();
     XBoard::stateMachine->save(state);
     return true;
 }
