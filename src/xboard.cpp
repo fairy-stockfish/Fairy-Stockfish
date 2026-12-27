@@ -469,25 +469,23 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         stop();
         Options["UCI_AnalyseMode"] = std::string("false");
     }
-    else if (token == "undo")
+    else if (token == "undo" || token == "remove")
     {
-        stop();
-        if (moveList.size())
+        const size_t count    = token == "undo" ? 1 : 2;
+        bool         thinking = stop();
+        // Without enough moves the command is ignored, so continue the search then
+        if (moveList.size() >= count)
         {
-            undo_move();
-            if (Options["UCI_AnalyseMode"])
-                go(analysisLimits);
+            for (size_t i = 0; i < count; ++i)
+                undo_move();
+            thinking = false;
         }
-    }
-    else if (token == "remove")
-    {
-        stop();
-        if (moveList.size() >= 2)
+        if (Options["UCI_AnalyseMode"])
+            go(analysisLimits);
+        else if (thinking)
         {
-            undo_move();
-            undo_move();
-            if (Options["UCI_AnalyseMode"])
-                go(analysisLimits);
+            moveAfterSearch = true;
+            go(limits);
         }
     }
     // Bughouse commands
