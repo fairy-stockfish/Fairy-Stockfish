@@ -1164,6 +1164,14 @@ class NumaConfig {
             }
         }
 
+        // GetNumaProcessorNodeEx() is not implemented in all versions of Wine
+        if (cfg.num_cpus() == 0)
+        {
+            for (CpuIndex c = 0; c < SYSTEM_THREADS_NB; ++c)
+                if (is_cpu_allowed(c))
+                    cfg.add_cpu_to_node(NumaIndex{0}, c);
+        }
+
 #else
 
         abort();  // should not reach here
