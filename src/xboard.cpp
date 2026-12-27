@@ -319,9 +319,9 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "go")
     {
         stop();
-        playColor = pos.side_to_move();
-        go(limits);
+        playColor       = pos.side_to_move();
         moveAfterSearch = true;
+        go(limits);
     }
     else if (token == "level" || token == "st" || token == "sd" || token == "time"
              || token == "otim")
@@ -401,8 +401,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             go(analysisLimits);
         else if (pos.side_to_move() == playColor)
         {
-            go(limits);
             moveAfterSearch = true;
+            go(limits);
         }
     }
     else if (token == "cores")
