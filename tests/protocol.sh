@@ -79,6 +79,17 @@ cat << EOF > xboard.exp
    send "remove\\n"
    send "d\\n"
    expect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+   # The analysis continues if there is no move to take back
+   send "analyze\\n"
+   expect " e2e4"
+   send "remove\\n"
+   send "ping\\n"
+   expect "pong"
+   expect " e2e4"
+   send "undo\\n"
+   send "ping\\n"
+   expect "pong"
+   expect " e2e4"
    send "quit\\n"
    expect eof
 EOF
