@@ -1031,6 +1031,13 @@ class TestPyffish(unittest.TestCase):
         result = sf.get_san("makruk", fen, "c3d4", False, sf.NOTATION_THAI_LAN)
         self.assertEqual(result, "ค ค๓-ง๔")
 
+        # Drops
+        fen = sf.start_fen("sittuyin")
+        result = sf.get_san("sittuyin", fen, "F@e2", False, sf.NOTATION_THAI_SAN)
+        self.assertEqual(result, "ม็@จ๒")
+        result = sf.get_san("sittuyin", fen, "F@e2", False, sf.NOTATION_THAI_LAN)
+        self.assertEqual(result, "ม็ @จ๒")
+
         # Distinction between the regular met and the promoted pawn
         fen = "4k3/8/4M3/4S3/8/2S5/8/4K3 w - - 0 1"
         result = sf.get_san("makruk", fen, "e6d5", False, sf.NOTATION_THAI_SAN)
