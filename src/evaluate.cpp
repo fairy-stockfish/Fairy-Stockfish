@@ -204,6 +204,7 @@ void compute_territory(const Position& pos, int (&territory)[COLOR_NB]) {
 
     const Bitboard empty           = pos.board_bb() & ~pos.pieces();
     Bitboard       reach[COLOR_NB] = {}, frontier[COLOR_NB][PIECE_TYPE_NB] = {};
+    Bitboard       visited[COLOR_NB][PIECE_TYPE_NB] = {};
 
     for (Color c : {WHITE, BLACK})
         for (PieceSet ps = pos.piece_types(); ps;)
@@ -223,8 +224,9 @@ void compute_territory(const Position& pos, int (&territory)[COLOR_NB]) {
                 Bitboard  b  = 0;
                 for (Bitboard f = frontier[c][pt]; f;)
                     b |= pos.moves_from(c, pt, pop_lsb(f)) & empty;
-                frontier[c][pt] = b & ~reach[c];
-                next[c] |= frontier[c][pt];
+                frontier[c][pt] = b & ~visited[c][pt];
+                visited[c][pt] |= b;
+                next[c] |= frontier[c][pt] & ~reach[c];
                 active |= bool(frontier[c][pt]);
             }
         for (Color c : {WHITE, BLACK})
