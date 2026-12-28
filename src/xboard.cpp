@@ -134,7 +134,9 @@ void StateMachine::finish() {
 
     {
         std::lock_guard<std::mutex> lock(mutex);
-        stop(false);
+        // In two-board variants a search only stops waiting for a piece from the
+        // partner if it is aborted
+        stop(pos.two_boards());
         ponderMove = MOVE_NONE;
     }
     while (ponderThreads.load())

@@ -586,8 +586,14 @@ void UCIEngine::loop() {
             // Changing the default variant reloads the networks, which waits for the
             // search to finish. Stop it first as for setoption, since a protocol
             // command during an infinite search or pondering blocked the engine for good.
-            engine->stop();
-            engine->wait_for_search_finished();
+            // In XBoard mode, this also prevents that a pending ponder search is started.
+            if (CurrentProtocol == XBOARD)
+                XBoard::stateMachine->finish();
+            else
+            {
+                engine->stop();
+                engine->wait_for_search_finished();
+            }
 
             CurrentProtocol       = token == "uci"
                                     ? (CurrentProtocol == UCI_CYCLONE ? UCI_CYCLONE : UCI_GENERAL)
