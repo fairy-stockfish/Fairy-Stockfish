@@ -962,9 +962,16 @@ Move UCI::to_move(const Position& pos, string& str) {
     }
 
     for (const auto& m : MoveList<LEGAL>(pos))
+    {
+        // Formatting all of the many moves in walling variants would be slow
+        if (pos.walling() && CurrentProtocol != XBOARD && !is_pass(m)
+            && str.find(UCI::square(pos, gating_square(m))) == string::npos)
+            continue;
+
         if (str == UCI::move(pos, m)
             || (is_pass(m) && str == UCI::square(pos, from_sq(m)) + UCI::square(pos, to_sq(m))))
             return m;
+    }
 
     return Move::none();
 }
