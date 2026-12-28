@@ -707,6 +707,9 @@ void UCIEngine::loop() {
                       << sync_endl;
 
     } while (token != "quit" && argc == 1);  // The command-line arguments are one-shot
+
+    if (CurrentProtocol == XBOARD)
+        XBoard::stateMachine->finish();
 }
 
 

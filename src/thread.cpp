@@ -137,6 +137,7 @@ void Thread::idle_loop() {
         if (Threads.size() && this == Threads.main_thread() && XBoard::stateMachine
             && XBoard::stateMachine->ponderMove.load() != MOVE_NONE)
         {
+            ++XBoard::stateMachine->ponderThreads;
             NativeThread t =
               create_native_thread(NativeThreadOptions{}.setLargeStack(true),
                                    &XBoard::StateMachine::start_pending_ponder,

@@ -17,9 +17,11 @@
 */
 
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <thread>
 
 #include "engine.h"
 #include "evaluate.h"
@@ -88,10 +90,13 @@ void StateMachine::ponder() {
 
 void StateMachine::start_pending_ponder() {
 
-    std::lock_guard<std::mutex> lock(mutex);
-    // The ponder search might have been started already by process_command()
-    if (ponderMove.load() != MOVE_NONE)
-        ponder();
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        // The ponder search might have been started already by process_command()
+        if (ponderMove.load() != MOVE_NONE)
+            ponder();
+    }
+    --ponderThreads;  // The state machine can be deleted from now on
 }
 
 // stop() stops an ongoing search (if any)
@@ -120,6 +125,20 @@ bool StateMachine::stop(bool abort) {
         Threads.main_manager()->ponder = false;
     }
     return aborted;
+}
+
+// finish() stops the search for good. A pending ponder search is not started anymore,
+// so the state machine can be deleted afterwards.
+
+void StateMachine::finish() {
+
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        stop(false);
+        ponderMove = MOVE_NONE;
+    }
+    while (ponderThreads.load())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
 // setboard() is called when engine receives the "setboard" XBoard command.
