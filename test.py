@@ -175,6 +175,9 @@ nFoldValue = loss
 [whitedrawodds:chess]
 materialCounting = whitedrawodds
 
+[unweightedcounting:chess]
+materialCounting = unweighted
+
 [royalpiecepromotion:chess]
 king = -
 commoner = k
@@ -331,6 +334,11 @@ variant_positions = {
     "whitedrawodds": {
         "k7/8/8/8/8/8/8/K7 w - - 0 1": (False, True),  # K vs K
         "kn6/8/8/8/8/8/8/K7 b - - 0 1": (False, True),  # K vs KN
+    },
+    "unweightedcounting": {
+        "k7/8/8/8/8/8/8/K7 w - - 0 1": (True, True),  # K vs K
+        "k7/2K5/8/8/3N4/8/8/8 w - - 0 1": (False, True),  # KN vs K
+        "kb6/8/8/8/8/8/8/K7 w - - 0 1": (True, False),  # K vs KB
     },
     "snort": {
         "8/8/8/8/8/8/8/8 w - - 0 1": (False, False),  # startpos, free drops

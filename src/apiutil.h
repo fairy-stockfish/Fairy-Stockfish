@@ -443,22 +443,27 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
 
     Bitboard unbound = pos.pieces() ^ restricted ^ colorbound;
 
+    // Can a stalemate be won? With draw odds only the side having the odds wins by it,
+    // which is handled above. The other material counting rules depend on the pieces.
+    const bool decisiveStalemate = pos.variant()->stalemateValue != VALUE_DRAW
+                                || pos.material_counting() == JANGGI_MATERIAL
+                                || pos.material_counting() == UNWEIGHTED_MATERIAL;
+
     // Color-bound pieces
     if ((colorbound & pos.pieces(c))
         && (((DarkSquares & colorbound) && (~DarkSquares & colorbound)) || unbound
-            || pos.variant()->stalemateValue != VALUE_DRAW || pos.check_counting()
-            || pos.makpong()))
+            || decisiveStalemate || pos.check_counting() || pos.makpong()))
         return false;
 
     // Unbound pieces require one helper piece of either color
     if ((pos.pieces(c) & unbound)
-        && (popcount(pos.pieces() ^ restricted) >= 2 || pos.variant()->stalemateValue != VALUE_DRAW
-            || pos.check_counting() || pos.makpong()))
+        && (popcount(pos.pieces() ^ restricted) >= 2 || decisiveStalemate || pos.check_counting()
+            || pos.makpong()))
         return false;
 
     // Non-draw stalemate with lone custom king
-    if (pos.variant()->stalemateValue != VALUE_DRAW && pos.king_type() != KING
-        && pos.pieces(c, KING) && (pos.board_bb(c, KING) & pos.board_bb(~c, KING)))
+    if (decisiveStalemate && pos.king_type() != KING && pos.pieces(c, KING)
+        && (pos.board_bb(c, KING) & pos.board_bb(~c, KING)))
         return false;
 
     return true;
