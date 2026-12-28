@@ -1273,9 +1273,10 @@ Value Search::Worker::search(
 
     // Step 9. Futility pruning: child node
     // The depth condition is important for mate finding. It should NOT be tuned.
-    // Blast variants keep the shallow pre-merge depth limit (9 - 3)
-    if (!ss->ttPv && depth < (seekMate || pos.blast_on_capture() ? 6 : 19) && eval >= beta
-        && (!ttData.move || ttCapture) && !is_loss(beta) && !is_win(eval))
+    // Use a lower limit if single moves can change the material a lot
+    if (!ss->ttPv
+        && depth < (seekMate || pos.blast_on_capture() || pos.flip_enclosed_pieces() ? 6 : 19)
+        && eval >= beta && (!ttData.move || ttCapture) && !is_loss(beta) && !is_win(eval))
     {
         Value futilityMargin = futility_margin(depth, !ss->ttHit, improving, opponentWorsening)
                                * (1 + pos.check_counting() + 2 * pos.must_capture()
@@ -1594,10 +1595,10 @@ moves_loop:  // When in check, search starts here
                 extension =
                   1 + (value < singularBeta - doubleMargin) + (value < singularBeta - tripleMargin);
 
-                // Multiple extensions blow up the many forcing lines of drop variants.
-                // In walling variants move count pruning leaves few of the many moves
-                // in the excluded search, so singular ttMoves would be triple-extended.
-                if (pos.captures_to_hand() || pos.two_boards() || pos.walling())
+                // Drops are quiet moves, so the margins would triple-extend almost every
+                // singular drop. In walling variants move count pruning leaves few of the
+                // many moves in the excluded search, with the same effect.
+                if (pos.piece_drops() || pos.walling())
                     extension = 1;
 
                 depth++;
