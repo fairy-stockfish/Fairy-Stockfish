@@ -200,11 +200,10 @@ constexpr int Territory    = 64;
 
 // Territory in games with permanent walls: number of empty squares a side reaches
 // in fewer moves than the opponent, using the moves of its own pieces (BFS per piece type).
-int territory(const Position& pos) {
+void compute_territory(const Position& pos, int (&territory)[COLOR_NB]) {
 
     const Bitboard empty           = pos.board_bb() & ~pos.pieces();
     Bitboard       reach[COLOR_NB] = {}, frontier[COLOR_NB][PIECE_TYPE_NB] = {};
-    int            terr = 0;
 
     for (Color c : {WHITE, BLACK})
         for (PieceSet ps = pos.piece_types(); ps;)
@@ -228,12 +227,11 @@ int territory(const Position& pos) {
                 next[c] |= frontier[c][pt];
                 active |= bool(frontier[c][pt]);
             }
-        terr += popcount(next[WHITE] & ~reach[BLACK] & ~next[BLACK])
-              - popcount(next[BLACK] & ~reach[WHITE] & ~next[WHITE]);
+        for (Color c : {WHITE, BLACK})
+            territory[c] += popcount(next[c] & ~reach[~c] & ~next[~c]);
         reach[WHITE] |= next[WHITE];
         reach[BLACK] |= next[BLACK];
     }
-    return terr;
 }
 
 // Evaluation class computes and stores attacks tables and other working data
@@ -271,6 +269,10 @@ class Evaluation {
     Pawns::Entry*    pe;
     Bitboard         mobilityArea[COLOR_NB];
     Score            mobility[COLOR_NB] = {SCORE_ZERO, SCORE_ZERO};
+
+    // territory[color] is the number of empty squares the given color reaches first.
+    // Only used in variants with the goal to leave the opponent without moves.
+    int territory[COLOR_NB] = {};
 
     // attackedBy[color][piece type] is a bitboard representing all squares
     // attacked by a given color and piece type. Special "piece types" which
@@ -1350,6 +1352,10 @@ Score Evaluation<T>::variant() const {
         score -= make_score(200, 200) * popcount(unstable);
     }
 
+    // Leave the opponent without moves on a board that walls divide into territories
+    if (pos.walling_rule() != NO_WALLING && pos.variant()->stalemateValue < VALUE_DRAW)
+        score += make_score(Territory, Territory) * territory[Us];
+
     if (T)
         Trace::add(VARIANT, Us, score);
 
@@ -1569,17 +1575,11 @@ Value Evaluation<T>::value() {
            * (1 + pos.captures_to_hand() + pos.must_capture() + pos.check_counting());
 
     // More complex interactions that require fully populated attack bitboards
+    if (pos.walling_rule() != NO_WALLING && pos.variant()->stalemateValue < VALUE_DRAW)
+        compute_territory(pos, territory);
+
     score += king<WHITE>() - king<BLACK>() + passed<WHITE>() - passed<BLACK>() + variant<WHITE>()
            - variant<BLACK>();
-
-    // Territory if walls stay on the board and the goal is to leave the opponent without moves
-    // (a side without moves loses, and there is no king to mate or piece to capture instead)
-    if (pos.walling_rule() != NO_WALLING && pos.variant()->stalemateValue < VALUE_DRAW
-        && !(pos.piece_types() & KING) && !pos.extinction_piece_types())
-    {
-        int t = Territory * territory(pos);
-        score += make_score(t, t);
-    }
 
     if (lazy_skip(LazyThreshold2) && Eval::isChessVariant)
         goto make_v;
