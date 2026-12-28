@@ -390,6 +390,9 @@ class Worker {
 
     PVMoves lastIterationIdxPV;
 
+    // First moves of rootMoves[pvIdx, pvLast), stored contiguously for fast lookup
+    std::vector<Move> rootMoveKeys;
+
     usize                     threadIdx, numaThreadIdx, numaTotal;
     NumaReplicatedAccessToken numaAccessToken;
 

@@ -1409,6 +1409,16 @@ moves_loop:  // When in check, search starts here
     int moveCount         = 0;
     int availableCaptures = -1;  // For the losing chess capture extension, computed on demand
 
+    // The root move list is searched for every move at the root. A RootMove spans more
+    // than a cache line and keeps its PV on the heap, so scan a compact copy instead.
+    usize rootMoveIdx = 0;
+    if constexpr (rootNode)
+    {
+        rootMoveKeys.clear();
+        for (usize i = pvIdx; i < pvLast; ++i)
+            rootMoveKeys.push_back(rootMoves[i].pv[0]);
+    }
+
     // Step 14. Loop through all pseudo-legal moves until no moves remain
     // or a beta cutoff occurs.
     while ((move = mp.next_move()) != Move::none())
@@ -1425,8 +1435,13 @@ moves_loop:  // When in check, search starts here
         // At root obey the "searchmoves" option and skip moves not listed in Root
         // Move List. In MultiPV mode we also skip PV moves that have been already
         // searched and those of lower "TB rank" if we are in a TB root position.
-        if (rootNode && !std::count(rootMoves.begin() + pvIdx, rootMoves.begin() + pvLast, move))
-            continue;
+        if constexpr (rootNode)
+        {
+            const auto it = std::find(rootMoveKeys.begin(), rootMoveKeys.end(), move);
+            if (it == rootMoveKeys.end())
+                continue;
+            rootMoveIdx = pvIdx + usize(it - rootMoveKeys.begin());
+        }
 
         ss->moveCount = ++moveCount;
 
@@ -1770,7 +1785,8 @@ moves_loop:  // When in check, search starts here
 
         if (rootNode)
         {
-            RootMove& rm = *std::find(rootMoves.begin(), rootMoves.end(), move);
+            RootMove& rm = rootMoves[rootMoveIdx];
+            assert(rm == move);
 
             rm.effort += nodes - nodeCount;
 
