@@ -194,8 +194,45 @@ constexpr Score EndgameKingProximity = S(0, 10);
 constexpr Score ConnectedSoldier     = S(20, 20);
 
 constexpr int VirtualCheck = 600;
+constexpr int Territory    = 64;
 
 #undef S
+
+// Territory in games with permanent walls: number of empty squares a side reaches
+// in fewer moves than the opponent, using the moves of its own pieces (BFS per piece type).
+void compute_territory(const Position& pos, int (&territory)[COLOR_NB]) {
+
+    const Bitboard empty           = pos.board_bb() & ~pos.pieces();
+    Bitboard       reach[COLOR_NB] = {}, frontier[COLOR_NB][PIECE_TYPE_NB] = {};
+
+    for (Color c : {WHITE, BLACK})
+        for (PieceSet ps = pos.piece_types(); ps;)
+        {
+            PieceType pt    = pop_lsb(ps);
+            frontier[c][pt] = pos.pieces(c, pt);
+        }
+
+    for (bool active = true; active;)
+    {
+        Bitboard next[COLOR_NB] = {};
+        active                  = false;
+        for (Color c : {WHITE, BLACK})
+            for (PieceSet ps = pos.piece_types(); ps;)
+            {
+                PieceType pt = pop_lsb(ps);
+                Bitboard  b  = 0;
+                for (Bitboard f = frontier[c][pt]; f;)
+                    b |= pos.moves_from(c, pt, pop_lsb(f)) & empty;
+                frontier[c][pt] = b & ~reach[c];
+                next[c] |= frontier[c][pt];
+                active |= bool(frontier[c][pt]);
+            }
+        for (Color c : {WHITE, BLACK})
+            territory[c] += popcount(next[c] & ~reach[~c] & ~next[~c]);
+        reach[WHITE] |= next[WHITE];
+        reach[BLACK] |= next[BLACK];
+    }
+}
 
 // Evaluation class computes and stores attacks tables and other working data
 template<Tracing T>
@@ -232,6 +269,10 @@ class Evaluation {
     Pawns::Entry*    pe;
     Bitboard         mobilityArea[COLOR_NB];
     Score            mobility[COLOR_NB] = {SCORE_ZERO, SCORE_ZERO};
+
+    // territory[color] is the number of empty squares the given color reaches first.
+    // Only used in variants with the goal to leave the opponent without moves.
+    int territory[COLOR_NB] = {};
 
     // attackedBy[color][piece type] is a bitboard representing all squares
     // attacked by a given color and piece type. Special "piece types" which
@@ -1311,6 +1352,10 @@ Score Evaluation<T>::variant() const {
         score -= make_score(200, 200) * popcount(unstable);
     }
 
+    // Leave the opponent without moves on a board that walls divide into territories
+    if (pos.walling_rule() != NO_WALLING && pos.variant()->stalemateValue < VALUE_DRAW)
+        score += make_score(Territory, Territory) * territory[Us];
+
     if (T)
         Trace::add(VARIANT, Us, score);
 
@@ -1530,6 +1575,9 @@ Value Evaluation<T>::value() {
            * (1 + pos.captures_to_hand() + pos.must_capture() + pos.check_counting());
 
     // More complex interactions that require fully populated attack bitboards
+    if (pos.walling_rule() != NO_WALLING && pos.variant()->stalemateValue < VALUE_DRAW)
+        compute_territory(pos, territory);
+
     score += king<WHITE>() - king<BLACK>() + passed<WHITE>() - passed<BLACK>() + variant<WHITE>()
            - variant<BLACK>();
 
