@@ -887,6 +887,14 @@ string UCI::dropped_piece(const Position& pos, Move m) {
 }
 
 
+// Checks whether a castling move is written as O-O or O-O-O, as required by the
+// XBoard protocol (CECP) for Chess960. Moves with additional information, i.e.,
+// gating or walls, use coordinates.
+static bool is_xboard_castling(const Position& pos, Move m) {
+    return CurrentProtocol == XBOARD && pos.is_chess960() && type_of(m) == CASTLING && !is_gating(m)
+        && !pos.walling();
+}
+
 /// UCI::move() converts a Move to a string in coordinate notation (g1f3, a7a8q).
 /// The only special case is castling where the e1g1 notation is printed in
 /// standard chess mode and in e1h1 notation it is printed in Chess960 mode.
@@ -905,6 +913,9 @@ string UCI::move(const Position& pos, Move m) {
 
     if (is_pass(m) && CurrentProtocol == XBOARD)
         return "@@@@";
+
+    if (is_xboard_castling(pos, m))
+        return to > from ? "O-O" : "O-O-O";
 
     if (is_gating(m) && gating_square(m) == to)
         from = to_sq(m), to = from_sq(m);
@@ -963,7 +974,7 @@ Move UCI::to_move(const Position& pos, string& str) {
         if (str[4] == '=')
             // shogi moves refraining from promotion might use equals sign
             str.pop_back();
-        else
+        else if (str != "O-O-O")
             // Junior could send promotion piece in uppercase
             str[4] = char(tolower(str[4]));
     }
@@ -976,7 +987,9 @@ Move UCI::to_move(const Position& pos, string& str) {
             continue;
 
         if (str == UCI::move(pos, m)
-            || (is_pass(m) && str == UCI::square(pos, from_sq(m)) + UCI::square(pos, to_sq(m))))
+            // Also accept castling as king takes rook
+            || ((is_pass(m) || is_xboard_castling(pos, m))
+                && str == UCI::square(pos, from_sq(m)) + UCI::square(pos, to_sq(m))))
             return m;
     }
 

@@ -153,6 +153,21 @@ cat << EOF > xboard.exp
    send "new\\n"
    send "d\\n"
    expect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+   # Castling in Chess960
+   send "variant fischerandom\\n"
+   send "force\\n"
+   send "setboard 4k3/8/8/8/8/8/8/R3K2R w HA - 0 1\\n"
+   send "usermove O-O\\n"
+   send "d\\n"
+   expect "Fen: 4k3/8/8/8/8/8/8/R4RK1 b - - 1 1"
+   send "setboard 4k3/8/8/8/8/8/8/R3K2R w HA - 0 1\\n"
+   send "usermove O-O-O\\n"
+   send "d\\n"
+   expect "Fen: 4k3/8/8/8/8/8/8/2KR3R b - - 1 1"
+   send "setboard 4k3/8/8/8/8/8/8/R3K2R w HA - 0 1\\n"
+   send "usermove e1h1\\n"
+   send "d\\n"
+   expect "Fen: 4k3/8/8/8/8/8/8/R4RK1 b - - 1 1"
    send "quit\\n"
    expect eof
 EOF
