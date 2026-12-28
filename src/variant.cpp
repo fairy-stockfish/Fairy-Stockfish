@@ -2138,6 +2138,10 @@ Variant* Variant::conclude() {
             || pieceToCharSynonyms.find(token) != std::string::npos)
             nnueMaxPieces++;
     }
+    // With free drops (e.g., Ataxx) pieces can be added without limit,
+    // so the number of squares is the upper bound.
+    if (freeDrops)
+        nnueMaxPieces = (maxFile + 1) * (maxRank + 1);
     if (twoBoards)
         nnueMaxPieces *= 2;
 
