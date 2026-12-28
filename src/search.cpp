@@ -249,29 +249,36 @@ void Search::Worker::start_searching() {
     tt.new_search();
     main_manager()->updates.onStart();
 
-    bool uciPvSent = false;
+    bool  uciPvSent           = false;
+    bool  claimAfterPonderhit = false;
+    Value gameResult          = VALUE_NONE;
+
+    auto claim_result = [&]() {
+        Value whiteResult = rootPos.side_to_move() == BLACK ? -gameResult : gameResult;
+        sync_cout << (gameResult == VALUE_DRAW    ? "1/2-1/2 {Draw}"
+                      : whiteResult == VALUE_MATE ? "1-0 {White wins}"
+                                                  : "0-1 {Black wins}")
+                  << sync_endl;
+    };
 
     if (rootMoves.empty() || (CurrentProtocol == XBOARD && rootPos.is_optional_game_end()))
     {
         rootMoves.emplace_back(Move::none());
         Value variantResult;
-        Value result = rootPos.is_game_end(variantResult) ? variantResult
-                     : rootPos.checkers()                 ? rootPos.checkmate_value()
-                                                          : rootPos.stalemate_value();
+        gameResult = rootPos.is_game_end(variantResult) ? variantResult
+                   : rootPos.checkers()                 ? rootPos.checkmate_value()
+                                                        : rootPos.stalemate_value();
         if (CurrentProtocol == XBOARD)
         {
             // rotate MOVE_NONE to front (for optional game end)
             std::rotate(rootMoves.rbegin(), rootMoves.rbegin() + 1, rootMoves.rend());
-            // do not claim when pondering
-            if (!main_manager()->ponder)
-                sync_cout << (result == VALUE_DRAW ? "1/2-1/2 {Draw}"
-                              : (rootPos.side_to_move() == BLACK ? -result : result) == VALUE_MATE
-                                ? "1-0 {White wins}"
-                                : "0-1 {Black wins}")
-                          << sync_endl;
+            // do not claim when pondering, but only after a ponderhit
+            claimAfterPonderhit = main_manager()->ponder;
+            if (!claimAfterPonderhit)
+                claim_result();
         }
         else
-            main_manager()->updates.onUpdateNoMoves({0, result});
+            main_manager()->updates.onUpdateNoMoves({0, gameResult});
     }
     else
     {
@@ -296,6 +303,10 @@ void Search::Worker::start_searching() {
     // until the GUI sends one of those commands.
     while (!threads.stop && (main_manager()->ponder || limits.infinite))
     {}
+
+    // The opponent played the expected move and it ended the game
+    if (claimAfterPonderhit && !main_manager()->ponder)
+        claim_result();
 
     // Stop the threads if not already stopped (also raise the stop if "ponderhit"
     // just reset threads.ponder).

@@ -90,6 +90,15 @@ cat << EOF > xboard.exp
    send "ping\\n"
    expect "pong"
    expect " e2e4"
+   send "exit\\n"
+   # The result is claimed if the expected move ends the game
+   send "sd 6\\n"
+   send "hard\\n"
+   send "setboard 7k/8/6K1/8/8/8/R7/8 b - - 0 1\\n"
+   send "go\\n"
+   expect "Hint: a2a8"
+   send "usermove a2a8\\n"
+   expect "1-0 {White wins}"
    send "quit\\n"
    expect eof
 EOF
