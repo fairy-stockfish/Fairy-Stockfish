@@ -391,7 +391,10 @@ inline bool has_insufficient_material(Color c, const Position& pos) {
     if (pos.captures_to_hand() || pos.free_drops() || pos.count_in_hand(c, ALL_PIECES)
         || (pos.extinction_value() != VALUE_NONE && !pos.extinction_pseudo_royal())
         || (pos.variant()->nFoldRule && pos.variant()->nFoldValue != VALUE_DRAW)
-        || pos.material_counting() == (c == WHITE ? WHITE_DRAW_ODDS : BLACK_DRAW_ODDS)
+        // The side that wins by material counting if the game would end now
+        || (pos.material_counting()
+            && pos.material_counting_result()
+                 == (c == pos.side_to_move() ? VALUE_MATE : -VALUE_MATE))
         || (pos.flag_region(c) && pos.count(c, pos.flag_piece(c))))
         return false;
 
