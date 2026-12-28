@@ -198,6 +198,7 @@ if [[ $1 == "all" ||  $1 == "largeboard" ]]; then
   run_test shoshogi startpos 4 445372  # configurable pieces
   run_test yarishogi startpos 4 158404  # configurable pieces
   run_test capablanca startpos 4 805128
+  run_test capahouse "fen 3k6/10/10/10/10/10/10/4K5[CAQRBNPcaqrbnp] w - - 0 1" 2 234785
   run_test embassy startpos 4 809539
   run_test janus startpos 4 772074
   run_test modern startpos 4 433729
