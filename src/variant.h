@@ -199,6 +199,7 @@ struct Variant {
     int                    nnueMaxPieces;
     EndgameEval            endgameEval          = EG_EVAL_CHESS;
     bool                   shogiStylePromotions = false;
+    int                    maxMoves             = MAX_MOVES;  // size of the move buffers
     std::vector<Direction> connectDirections;
     PieceSet               connectPieceTypesTrimmed = ~NO_PIECE_SET;
     void                   add_piece(PieceType pt, char c, std::string betza = "", char c2 = ' ') {

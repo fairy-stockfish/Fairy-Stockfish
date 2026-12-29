@@ -2161,6 +2161,33 @@ Variant* Variant::conclude() {
             break;
         }
 
+    // Upper bound of the number of pseudo-legal moves in any position. A side with n
+    // pieces has at most n moves to each free square, and n promotions to each promotion
+    // square and piece type. Castling and other special moves are fewer than the squares.
+    // All of them can be combined with a wall on a free square, or with gating of a piece.
+    // Shogi-style promotions, demotions, and drops of (promoted) pieces have no such options.
+    auto count = [](Bitboard b) {
+        int cnt = 0;
+        for (; b; pop_lsb(b))
+            ++cnt;
+        return cnt;
+    };
+    const int squares    = count(boardBB);
+    const int pieceCount = std::bitset<64>(pieceTypes).count();
+    maxMoves             = MAX_MOVES;
+    for (Color c : {WHITE, BLACK})
+    {
+        const int zone  = count(sittuyinPromotion ? boardBB : promotionRegion[c] & boardBB);
+        const int types = std::bitset<64>(promotionPieceTypes[c]).count() + 1;
+        for (int n = 0; n < squares; ++n)
+        {
+            const int free    = squares - n;
+            const int options = wallingRule ? free : seirawanGating ? 1 + pieceCount : 1;
+            const int moves   = n * free + n * std::min(zone, free + 1) * types + squares;
+            maxMoves          = std::max(maxMoves, moves * options + 2 * (n + pieceCount) * free);
+        }
+    }
+
     connectDirections.clear();
     if (connectHorizontal)
     {

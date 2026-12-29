@@ -170,7 +170,7 @@ MovePicker::MovePicker(const Position&              p,
     ttMove(ttm),
     depth(d),
     ply(pl),
-    moves(acquire_move_buffer()) {
+    moves(acquire_move_buffer(pos)) {
 
     if (pos.checkers())
         stage = EVASION_TT + !(ttm && pos.pseudo_legal(ttm));
@@ -188,7 +188,7 @@ MovePicker::MovePicker(
     captureHistory(cph),
     ttMove(ttm),
     threshold(th),
-    moves(acquire_move_buffer()) {
+    moves(acquire_move_buffer(pos)) {
 
     assert(!pos.checkers());
 
@@ -352,7 +352,6 @@ top:
     case QCAPTURE_INIT :
         cur = endBadCaptures = moves;
         endCur = endCaptures = generate<CAPTURES>(pos, cur);
-        check_move_buffer(moves, endCur);
 
         score<CAPTURES>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
@@ -381,7 +380,6 @@ top:
             else
             {
                 endCur = endGenerated = generate<QUIETS>(pos, cur);
-                check_move_buffer(moves, endCur);
 
                 score<QUIETS>();
                 partial_insertion_sort(cur, endCur, -3560 * depth);
@@ -424,7 +422,6 @@ top:
     case EVASION_INIT :
         cur    = moves;
         endCur = endGenerated = generate<EVASIONS>(pos, cur);
-        check_move_buffer(moves, endCur);
 
         score<EVASIONS>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());

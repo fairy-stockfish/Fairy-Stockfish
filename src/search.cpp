@@ -2211,7 +2211,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta,
 }
 
 int Search::Worker::reduction(bool i, Depth d, int mn, int delta) const {
-    // There can be more moves than entries in the table in variants with walling rules
+    // Variants with walling rules can have more moves than the table has entries
     int reductionScale = reductions[d] * reductions[std::min(mn, MAX_MOVES - 1)];
     return reductionScale - delta * 577 / rootDelta + !i * reductionScale * 197 / 512 + 982;
 }
