@@ -130,6 +130,12 @@ cat << EOF > xboard.exp
    expect "Hint: d6f6"
    send "usermove d6e6\\n"
    expect "move a3a4"
+   # Invalid parameters are ignored
+   send "variant normal\\n"
+   send "level x y z\\n"
+   send "holding \\[K\\] \\[k\\] bP\\n"
+   send "d\\n"
+   expect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
    # A new game is a chess game unless a variant is selected
    send "variant capablanca\\n"
    send "new\\n"

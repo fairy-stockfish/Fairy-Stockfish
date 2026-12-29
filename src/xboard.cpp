@@ -350,18 +350,18 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "level" || token == "st" || token == "sd" || token == "time"
              || token == "otim")
     {
-        int num;
+        int num = 0;
         if (token == "level")
         {
             // moves to go
             is >> limits.movestogo;
-            // base time
+            // base time in minutes or minutes:seconds
             is >> token;
-            size_t idx = token.find(":");
-            if (idx != std::string::npos)
-                num = std::stoi(token.substr(0, idx)) * 60 + std::stoi(token.substr(idx + 1));
-            else
-                num = std::stoi(token) * 60;
+            std::istringstream baseTime(token);
+            int                seconds = 0;
+            char               separator;
+            baseTime >> num >> separator >> seconds;
+            num                = num * 60 + seconds;
             limits.movetime    = 0;
             limits.time[WHITE] = num * 1000;
             limits.time[BLACK] = num * 1000;
@@ -369,8 +369,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             // documents whole seconds here, but the clocks themselves are
             // exchanged in centiseconds via time/otim, so the increment is the
             // only part of a time control such as 10+0.1 that could not be
-            // expressed. Whole-second increments parse exactly as before.
-            double inc;
+            // expressed.
+            double inc = 0;
             is >> inc;
             limits.inc[WHITE] = TimePoint(inc * 1000);
             limits.inc[BLACK] = TimePoint(inc * 1000);
@@ -544,9 +544,12 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             // Use the obtained holding if available to avoid race conditions
             if (is >> color && is >> pieceType)
             {
-                fen = pos.fen();
-                fen.insert(fen.find(']'), 1,
-                           toupper(color) == 'B' ? tolower(pieceType) : toupper(pieceType));
+                fen                 = pos.fen();
+                size_t endOfHolding = fen.find(']');
+                // Ignore the piece in variants without pieces in hand
+                if (endOfHolding != std::string::npos)
+                    fen.insert(endOfHolding, 1,
+                               toupper(color) == 'B' ? tolower(pieceType) : toupper(pieceType));
             }
             else
             {
