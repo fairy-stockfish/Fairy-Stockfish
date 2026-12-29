@@ -177,14 +177,15 @@ void UCIEngine::go(istringstream& is, const std::vector<Move>& banmoves) {
             is >> limits.inc[~pos.side_to_move()], limits.inc[~pos.side_to_move()] *= secResolution;
         // USI commands
         else if (token == "byoyomi")
-        {
-            int byoyomi = 0;
-            is >> byoyomi;
-            limits.byoyomi    = byoyomi;
-            limits.inc[WHITE] = limits.inc[BLACK] = byoyomi;
-            limits.time[WHITE] += byoyomi;
-            limits.time[BLACK] += byoyomi;
-        }
+            is >> limits.byoyomi;
+
+    // The times and the byoyomi can be given in any order
+    if (limits.byoyomi)
+    {
+        limits.inc[WHITE] = limits.inc[BLACK] = limits.byoyomi;
+        limits.time[WHITE] += limits.byoyomi;
+        limits.time[BLACK] += limits.byoyomi;
+    }
 
     if (limits.perft)
     {
