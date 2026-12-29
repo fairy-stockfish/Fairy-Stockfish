@@ -214,7 +214,6 @@ class Board {
 
     std::string variation_san(std::string uciMoves, Notation notation, bool moveNumbers) {
         std::stringstream ss(uciMoves);
-        StateListPtr      tempStates;
         std::vector<Move> moves;
         std::string       variationSan = "";
         std::string       uciMove;
@@ -228,7 +227,7 @@ class Board {
                 variationSan.clear();
                 break;
             }
-            moves.emplace_back(UCI::to_move(this->pos, uciMove));
+            moves.emplace_back(move);
             if (first)
             {
                 first = false;
@@ -261,6 +260,7 @@ class Board {
         for (auto rIt = std::rbegin(moves); rIt != std::rend(moves); ++rIt)
         {
             pos.undo_move(*rIt);
+            states->pop_back();
         }
 
         return variationSan;
