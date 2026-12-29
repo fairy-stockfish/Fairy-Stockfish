@@ -513,9 +513,9 @@ Position& Position::set(const Variant*  v,
     {
         if (ss.peek() == '+')
         {
-            st->checksRemaining[WHITE] = CheckCount(std::max(token - '0', 0));
+            st->checksRemaining[WHITE] = CheckCount(std::clamp(token - '0', 0, CHECKS_NB - 1));
             ss >> token >> token;
-            st->checksRemaining[BLACK] = CheckCount(std::max(token - '0', 0));
+            st->checksRemaining[BLACK] = CheckCount(std::clamp(token - '0', 0, CHECKS_NB - 1));
         }
         else
         {
@@ -576,9 +576,11 @@ Position& Position::set(const Variant*  v,
         if (ss >> token && token == '+')
         {
             ss >> token;
-            st->checksRemaining[WHITE] = CheckCount(std::max(3 - (token - '0'), 0));
+            st->checksRemaining[WHITE] =
+              CheckCount(std::clamp(3 - (token - '0'), 0, CHECKS_NB - 1));
             ss >> token >> token;
-            st->checksRemaining[BLACK] = CheckCount(std::max(3 - (token - '0'), 0));
+            st->checksRemaining[BLACK] =
+              CheckCount(std::clamp(3 - (token - '0'), 0, CHECKS_NB - 1));
         }
     }
 
@@ -1857,8 +1859,11 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     assert(type_of(captured) != KING);
 
     if (check_counting() && givesCheck)
-        k ^= Zobrist::checks[us][st->checksRemaining[us]]
-           ^ Zobrist::checks[us][--(st->checksRemaining[us])];
+    {
+        k ^= Zobrist::checks[us][st->checksRemaining[us]];
+        --st->checksRemaining[us];
+        k ^= Zobrist::checks[us][st->checksRemaining[us]];
+    }
 
     if (type_of(m) == CASTLING)
     {
@@ -3216,11 +3221,13 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
     }
 
     // nCheck
-    if (check_counting() && checks_remaining(~sideToMove) == 0)
-    {
-        result = mated_in(ply);
-        return true;
-    }
+    if (check_counting())
+        for (Color c : {~sideToMove, sideToMove})
+            if (checks_remaining(c) == 0)
+            {
+                result = c == sideToMove ? mate_in(ply) : mated_in(ply);
+                return true;
+            }
 
     //Calculate eligible pieces for connection once.
     Bitboard connectPieces = 0;
