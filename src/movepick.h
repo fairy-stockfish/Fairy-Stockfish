@@ -69,7 +69,8 @@ class MovePicker {
     const PieceToHistory**       continuationHistory;
     const SharedHistories*       sharedHistory;
     Move                         ttMove;
-    ExtMove *                    cur, *endCur, *endBadCaptures, *endCaptures, *endGenerated;
+    ExtMove *                    cur, *endCur;
+    size_t                       captureCount, badCaptureCount;
     int                          stage;
     int                          threshold;
     Depth                        depth;
@@ -77,8 +78,8 @@ class MovePicker {
     bool                         skipQuiets = false;
     // Move buffer taken from a per-thread pool. Keeping it off the stack bounds
     // the per-frame stack usage of the recursive search, which would otherwise
-    // overflow the 8MB thread stack in deep searches when MAX_MOVES is large.
-    ExtMove* moves;
+    // overflow the 8MB thread stack in deep searches.
+    MoveBuffer& moves;
 };
 
 }  // namespace Stockfish

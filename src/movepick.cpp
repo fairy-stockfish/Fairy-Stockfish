@@ -170,7 +170,7 @@ MovePicker::MovePicker(const Position&              p,
     ttMove(ttm),
     depth(d),
     ply(pl),
-    moves(acquire_move_buffer(pos)) {
+    moves(acquire_move_buffer()) {
 
     if (pos.checkers())
         stage = EVASION_TT + !(ttm && pos.pseudo_legal(ttm));
@@ -188,7 +188,7 @@ MovePicker::MovePicker(
     captureHistory(cph),
     ttMove(ttm),
     threshold(th),
-    moves(acquire_move_buffer(pos)) {
+    moves(acquire_move_buffer()) {
 
     assert(!pos.checkers());
 
@@ -350,8 +350,11 @@ top:
     case CAPTURE_INIT :
     case PROBCUT_INIT :
     case QCAPTURE_INIT :
-        cur = endBadCaptures = moves;
-        endCur = endCaptures = generate<CAPTURES>(pos, cur);
+        generate<CAPTURES>(pos, moves);
+        cur             = moves.begin();
+        endCur          = moves.end();
+        captureCount    = endCur - cur;
+        badCaptureCount = 0;
 
         score<CAPTURES>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
@@ -363,7 +366,7 @@ top:
                 if (pos.see_ge(*cur, -cur->value / 18
                                        - 500 * (pos.captures_to_hand() && pos.gives_check(*cur))))
                     return true;
-                std::swap(*endBadCaptures++, *cur);
+                std::swap(moves.begin()[badCaptureCount++], *cur);
                 return false;
             }))
             return *(cur - 1);
@@ -372,21 +375,16 @@ top:
         [[fallthrough]];
 
     case QUIET_INIT :
-        if (!skipQuiets)
+        // Skip quiet moves in case of mandatory captures
+        if (!skipQuiets && !(pos.must_capture() && pos.has_capture()))
         {
-            // Skip quiet moves in case of mandatory captures
-            if (pos.must_capture() && pos.has_capture())
-                endCur = endGenerated = endCaptures;
-            else
-            {
-                endCur = endGenerated = generate<QUIETS>(pos, cur);
+            generate<QUIETS>(pos, moves);
+            cur    = moves.begin() + captureCount;
+            endCur = moves.end();
 
-                score<QUIETS>();
-                partial_insertion_sort(cur, endCur, -3560 * depth);
-            }
+            score<QUIETS>();
+            partial_insertion_sort(cur, endCur, -3560 * depth);
         }
-        else
-            endGenerated = endCaptures;  // No quiet moves, endGenerated is read below
 
         ++stage;
         [[fallthrough]];
@@ -396,8 +394,8 @@ top:
             return *(cur - 1);
 
         // Prepare the pointers to loop over the bad captures
-        cur    = moves;
-        endCur = endBadCaptures;
+        cur    = moves.begin();
+        endCur = cur + badCaptureCount;
 
         ++stage;
         [[fallthrough]];
@@ -407,8 +405,8 @@ top:
             return *(cur - 1);
 
         // Prepare the pointers to loop over quiets again
-        cur    = endCaptures;
-        endCur = endGenerated;
+        cur    = moves.begin() + captureCount;
+        endCur = moves.end();
 
         ++stage;
         [[fallthrough]];
@@ -420,8 +418,9 @@ top:
         return Move::none();
 
     case EVASION_INIT :
-        cur    = moves;
-        endCur = endGenerated = generate<EVASIONS>(pos, cur);
+        generate<EVASIONS>(pos, moves);
+        cur    = moves.begin();
+        endCur = moves.end();
 
         score<EVASIONS>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
