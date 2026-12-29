@@ -699,6 +699,9 @@ class TestPyffish(unittest.TestCase):
         fen = "4k3/8/8/8/8/8/8/R5K1[EH] w AG - 0 1"
         self.assertEqual(sf.get_fen("seirawan", fen, []), fen)
         self.assertNotIn("g1c1", sf.legal_moves("seirawan", fen, []))
+        fen = "4k3/8/8/8/8/8/8/5K1R[] w H - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), "4k3/8/8/8/8/8/8/5K1R[] w - - 0 1")
+        self.assertIn("f1h1", sf.legal_moves("seirawan", fen, [], True))
 
         # alternative piece symbols
         result = sf.get_fen("janggi", "rhea1aehr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RHEA1AEHR w - - 0 1", [])
