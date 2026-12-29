@@ -230,6 +230,9 @@ struct Variant {
         // erase from promotion types to ensure consistency
         promotionPieceTypes[WHITE] &= ~piece_set(pt);
         promotionPieceTypes[BLACK] &= ~piece_set(pt);
+        for (Color c : {WHITE, BLACK})
+            for (PieceSet& ps : promotionSquarePieceTypes[c])
+                ps &= ~piece_set(pt);
     }
 
     void reset_pieces() {
@@ -239,9 +242,6 @@ struct Variant {
         // clear promotion types to ensure consistency
         promotionPieceTypes[WHITE] = NO_PIECE_SET;
         promotionPieceTypes[BLACK] = NO_PIECE_SET;
-        for (Color c : {WHITE, BLACK})
-            for (PieceSet& ps : promotionSquarePieceTypes[c])
-                ps &= ~piece_set(pt);
     }
 
     // Reset values that always need to be redefined

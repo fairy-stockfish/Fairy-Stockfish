@@ -363,11 +363,12 @@ ExtMove* generate_moves(const Position& pos, ExtMove* moveList, PieceType Pt, Bi
             {
                 PieceType ptP = pop_msb(ps);
                 if (!pos.promotion_limit(ptP) || pos.promotion_limit(ptP) > pos.count(Us, ptP))
-                    for (Bitboard promotions = pawnPromotions; promotions;)
+                    for (Bitboard promotions = pawnPromotions; promotions;) {
                         Square to = pop_lsb(promotions);
                         if (pos.promotion_piece_types(Us, to) & ptP)
                             moveList = make_move_and_gating<PROMOTION>(
-                              pos, moveList, pos.side_to_move(), from, pop_lsb(promotions), ptP);
+                              pos, moveList, pos.side_to_move(), from, to, ptP);
+                    }
             }
 
         // En passant captures
