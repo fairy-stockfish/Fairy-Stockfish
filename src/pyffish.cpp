@@ -61,15 +61,16 @@ bool buildPosition(Position&     pos,
           PyUnicode_AsEncodedString(PyList_GetItem(moveList, i), "UTF-8", "strict");
         std::string moveStr(PyBytes_AS_STRING(MoveStr));
         Py_XDECREF(MoveStr);
-        Move m = UCI::to_move(pos, moveStr);
-        if (m == MOVE_NONE)
+        Move m;
+        if ((m = UCI::to_move(pos, moveStr)) != MOVE_NONE)
         {
+            // do the move
+            states->emplace_back();
+            pos.do_move(m, states->back());
+        }
+        else
             PyErr_SetString(PyExc_ValueError,
                             (std::string("Invalid move '") + moveStr + "'").c_str());
-            return false;
-        }
-        states->emplace_back();
-        pos.do_move(m, states->back());
     }
     return true;
 }
