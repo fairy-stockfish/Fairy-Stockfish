@@ -85,6 +85,12 @@ jobs:
           ./stockfish bench capablanca
           ./stockfish bench sittuyin
 
+      - name: Test C++ API
+        run: |
+          make clean
+          make -j2 ARCH=x86-64 largeboards=yes debug=yes lib
+          CXX=$COMPILER ../tests/api.sh
+
       - name: Test 32bit largeboards
         run: |
           if [[ "$COMP" == "gcc" ]]; then export EXTRACXXFLAGS=-Wno-class-memaccess; fi

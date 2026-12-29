@@ -84,6 +84,9 @@ All test commands below assume the current directory is `src/`.
 ../tests/perft.sh chess      # Chess only
 ../tests/perft.sh largeboard # Large board variants only
 
+# C++ API (after: make clean && make -j2 ARCH=x86-64 largeboards=yes lib)
+../tests/api.sh
+
 # Regression testing
 ../tests/regression.sh
 
@@ -120,6 +123,7 @@ tests/                # Test scripts and data
 - **`piece.cpp`**: Piece type definitions and behavior
 - **`pyffish.cpp`**: Python bindings
 - **`ffishjs.cpp`**: JavaScript bindings
+- **`fairystockfish.h`**: Public C++ API of the rules library (`make lib`), independent of the engine headers
 
 ## Continuous Integration
 

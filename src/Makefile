@@ -92,6 +92,12 @@ HEADERS = apiutil.h benchmark.h bitboard.h endgame.h engine.h evaluate.h history
 
 OBJS = $(notdir $(SRCS:.cpp=.o))
 
+# Rules library, see fairystockfish.h. Its object files have a prefix, since they are built
+# with other options than the ones of the engine.
+LIB = libfairystockfish.a
+LIB_SRCS = fairystockfish.cpp $(filter-out main.cpp, $(SRCS))
+LIB_OBJS = $(addprefix lib_, $(notdir $(LIB_SRCS:.cpp=.o)))
+
 VPATH = syzygy:nnue:nnue/features
 
 ### ==========================================================================
@@ -694,7 +700,11 @@ ifeq ($(debug),no)
 	CXXFLAGS += -DNDEBUG
 else
 	CXXFLAGS += -g
-	CXXFLAGS += -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG
+	CXXFLAGS += -D_GLIBCXX_ASSERTIONS
+	# The debug mode changes the layout of the standard containers used in the C++ API
+	ifneq ($(lib),yes)
+		CXXFLAGS += -D_GLIBCXX_DEBUG
+	endif
 endif
 
 ### 3.2.2 Debugging with undefined behavior sanitizers
@@ -901,7 +911,10 @@ endif
 ### 3.9 Link Time Optimization
 ### This is a mix of compile and link time options because the lto link phase
 ### needs access to the optimization flags.
-ifeq ($(optimize),yes)
+### The library is built without it, so that it can be used with any linker.
+ifeq ($(lib),yes)
+	CXXFLAGS += -fPIC -fno-lto
+else ifeq ($(optimize),yes)
 ifeq ($(debug),no)
 	ifneq ($(TARGET_KERNEL),Darwin)
 		LLD_BIN := $(shell command -v ld.lld 2>/dev/null)
@@ -977,6 +990,7 @@ help:
 	echo "profile-build           > standard build with profile-guided optimization" && \
 	echo "build                   > skip profile-guided optimization" && \
 	echo "net                     > Download the default nnue nets" && \
+	echo "lib                     > Static library with the C++ API (fairystockfish.h)" && \
 	echo "strip                   > Strip executable" && \
 	echo "install                 > Install executable" && \
 	echo "clean                   > Clean up" && \
@@ -1046,7 +1060,7 @@ ifneq ($(SUPPORTED_ARCH), true)
 endif
 
 
-.PHONY: help build profile-build strip install clean net objclean profileclean \
+.PHONY: help build lib profile-build strip install clean net objclean profileclean \
 	config-sanity \
 	icx-profile-use icx-profile-make \
 	gcc-profile-use gcc-profile-make \
@@ -1055,6 +1069,10 @@ endif
 
 build: $(load_net) config-sanity
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) all
+
+lib:
+	@rm -f $(LIB) $(LIB_OBJS)
+	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) lib=yes $(LIB)
 
 profile-build: $(load_net) config-sanity objclean profileclean
 	@echo ""
@@ -1090,7 +1108,7 @@ net:
 
 # clean binaries and objects
 objclean:
-	@rm -f stockfish stockfish.exe *.o ./syzygy/*.o ./nnue/*.o ./nnue/features/*.o $(BUILD_SHA_FILE) $(BUILD_DATE_FILE) $(BUILD_DIFFINDEX_FILE)
+	@rm -f stockfish stockfish.exe $(LIB) *.o ./syzygy/*.o ./nnue/*.o ./nnue/features/*.o $(BUILD_SHA_FILE) $(BUILD_DATE_FILE) $(BUILD_DIFFINDEX_FILE)
 
 # clean auxiliary profiling files
 profileclean:
@@ -1193,6 +1211,12 @@ $(EXE): $(OBJS)
 misc.o: misc.cpp $(BUILD_SHA_FILE) $(BUILD_DATE_FILE) $(BUILD_DIFFINDEX_FILE)
 	$(strip $(CXX) $(CPPFLAGS) $(CXXFLAGS) $(if $(GIT_SHA),-DGIT_SHA=$(GIT_SHA)) $(if $(GIT_DATE),-DGIT_DATE=$(GIT_DATE))) $(if $(GIT_DIFFINDEX),-DGIT_DIFFINDEX=$(GIT_DIFFINDEX)) -c -o $@ $<
 
+$(LIB): $(LIB_OBJS)
+	$(AR) rcs $@ $(LIB_OBJS)
+
+lib_%.o: %.cpp
+	$(strip $(CXX) $(CPPFLAGS) $(CXXFLAGS)) -c -o $@ $<
+
 clang-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
 	EXTRACXXFLAGS='-fprofile-generate ' \
@@ -1240,4 +1264,3 @@ icx-profile-use:
 ifeq (, $(filter $(MAKECMDGOALS), help strip install clean net objclean profileclean format config-sanity))
 -include .depend
 endif
-
