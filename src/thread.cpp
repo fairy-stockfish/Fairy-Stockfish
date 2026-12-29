@@ -310,7 +310,6 @@ void ThreadPool::clear() {
     main_manager()->bestPreviousAverageScore = VALUE_INFINITE;
     main_manager()->previousTimeReduction    = 0.85;
 
-    main_manager()->callsCnt           = 0;
     main_manager()->bestPreviousScore  = VALUE_INFINITE;
     main_manager()->originalTimeAdjust = -1;
     main_manager()->tm.clear();
@@ -340,6 +339,7 @@ void ThreadPool::start_thinking(const OptionsMap&  options,
 
     main_manager()->stopOnPonderhit = stop = abort = false;
     main_manager()->ponder                         = limits.ponderMode;
+    main_manager()->callsCnt                       = 0;
 
     increaseDepth = true;
 

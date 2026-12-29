@@ -2510,8 +2510,9 @@ void SearchManager::check_time(Search::Worker& worker) {
 
     if (
       // Later we rely on the fact that we can at least use the mainthread previous
-      // root-search score and PV in a multithreaded environment to prove mated-in scores.
-      worker.rootDepth >= 1
+      // root-search score and PV in a multithreaded environment to prove mated-in scores,
+      // so do not stop before the first root move has a score.
+      worker.rootMoves[0].score != -VALUE_INFINITE
       && ((worker.limits.use_time_management() && (elapsed > tm.maximum() || stopOnPonderhit))
           || (worker.limits.movetime && elapsed >= worker.limits.movetime)
           || (worker.limits.nodes && worker.threads.nodes_searched() >= worker.limits.nodes)))
