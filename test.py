@@ -72,6 +72,10 @@ castlingKingsideFile = e
 castlingQueensideFile = b
 startFen = rbnkbr/pppppp/6/6/PPPPPP/RBNKBR w KQkq - 0 1
 
+[initialkingmove:chess]
+king = k:KiD
+doubleStepRegionWhite = *1
+
 [passchess:chess]
 pass = true
 
@@ -580,6 +584,10 @@ class TestPyffish(unittest.TestCase):
         # d1e1 is a normal king move, so castling has to be d1f1
         result = sf.legal_moves("diana", "rbnk1r/pppbpp/3p2/5P/PPPPPB/RBNK1R w KQkq - 2 3", [])
         self.assertIn("d1f1", result)
+        # e1g1 is an initial king move, so castling has to be e1h1
+        result = sf.legal_moves("initialkingmove", "4k3/8/8/8/8/8/8/4K2R w K - 0 1", [])
+        self.assertIn("e1g1", result)
+        self.assertIn("e1h1", result)
 
         # Atomic960 castling
         fen = "7k/8/8/8/8/8/2PP4/1RK4q w Q - 0 1"
