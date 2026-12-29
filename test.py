@@ -693,6 +693,13 @@ class TestPyffish(unittest.TestCase):
         result = sf.get_fen("chess", "r7/1nbqkbnr/pppppppp/8/8/P6P/RPPPPPPR/1NBQKBN1 w KQkq - 0 1", [])
         self.assertEqual(result, "r7/1nbqkbnr/pppppppp/8/8/P6P/RPPPPPPR/1NBQKBN1 w - - 0 1")
 
+        # gates do not imply castling rights
+        fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/QBBNNRKR[EHeh] w BCDFGbcdfg - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), fen)
+        fen = "4k3/8/8/8/8/8/8/R5K1[EH] w AG - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), fen)
+        self.assertNotIn("g1c1", sf.legal_moves("seirawan", fen, []))
+
         # alternative piece symbols
         result = sf.get_fen("janggi", "rhea1aehr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RHEA1AEHR w - - 0 1", [])
         self.assertEqual(result, JANGGI)

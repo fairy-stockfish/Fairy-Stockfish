@@ -453,8 +453,9 @@ Position& Position::set(const Variant*  v,
                 set_castling_right(c, rsq);
         }
 
-        // Set castling rights for 960 gating variants
-        if (gating() && castling_enabled())
+        // Set castling rights for 960 gating variants, where the flags for files
+        // specify both gates and castling rights
+        if (gating() && castling_enabled() && (isChess960 || v->chess960))
             for (Color c : {WHITE, BLACK})
                 if ((gates(c) & pieces(castling_king_piece(c))) && !castling_rights(c)
                     && (!seirawan_gating() || count_in_hand(c, ALL_PIECES) > 0
