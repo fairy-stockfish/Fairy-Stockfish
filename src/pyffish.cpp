@@ -37,6 +37,18 @@ const Variant* find_variant(const char* variant) {
     return it->second;
 }
 
+// Returns MOVE_NONE and sets a Python error if the string is not a legal move.
+// If the string is a null pointer, the error is already set.
+Move parseMove(const Position& pos, const char* str) {
+    if (!str)
+        return MOVE_NONE;
+    std::string moveStr = str;
+    Move        m       = UCI::to_move(pos, moveStr);
+    if (m == MOVE_NONE)
+        PyErr_SetString(PyExc_ValueError, ("Invalid move '" + moveStr + "'").c_str());
+    return m;
+}
+
 bool buildPosition(Position&     pos,
                    StateListPtr& states,
                    const char*   variant,
@@ -57,20 +69,11 @@ bool buildPosition(Position&     pos,
     int numMoves = PyList_Size(moveList);
     for (int i = 0; i < numMoves; i++)
     {
-        PyObject* MoveStr =
-          PyUnicode_AsEncodedString(PyList_GetItem(moveList, i), "UTF-8", "strict");
-        std::string moveStr(PyBytes_AS_STRING(MoveStr));
-        Py_XDECREF(MoveStr);
-        Move m;
-        if ((m = UCI::to_move(pos, moveStr)) != MOVE_NONE)
-        {
-            // do the move
-            states->emplace_back();
-            pos.do_move(m, states->back());
-        }
-        else
-            PyErr_SetString(PyExc_ValueError,
-                            (std::string("Invalid move '") + moveStr + "'").c_str());
+        Move m = parseMove(pos, PyUnicode_AsUTF8(PyList_GetItem(moveList, i)));
+        if (m == MOVE_NONE)
+            return false;
+        states->emplace_back();
+        pos.do_move(m, states->back());
     }
     return true;
 }
@@ -197,10 +200,11 @@ extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject* args) {
     }
     if (notation == NOTATION_DEFAULT)
         notation = default_notation(pos.variant());
-    std::string moveStr = move;
-
     Py_XDECREF(moveList);
-    return Py_BuildValue("s", SAN::move_to_san(pos, UCI::to_move(pos, moveStr), notation).c_str());
+    Move m = parseMove(pos, move);
+    if (m == MOVE_NONE)
+        return NULL;
+    return Py_BuildValue("s", SAN::move_to_san(pos, m, notation).c_str());
 }
 
 // INPUT variant, fen, movelist
@@ -228,28 +232,20 @@ extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject* args) {
     int numMoves = PyList_Size(moveList);
     for (int i = 0; i < numMoves; i++)
     {
-        PyObject* MoveStr =
-          PyUnicode_AsEncodedString(PyList_GetItem(moveList, i), "UTF-8", "strict");
-        std::string moveStr(PyBytes_AS_STRING(MoveStr));
-        Py_XDECREF(MoveStr);
-        Move m;
-        if ((m = UCI::to_move(pos, moveStr)) != MOVE_NONE)
+        Move m = parseMove(pos, PyUnicode_AsUTF8(PyList_GetItem(moveList, i)));
+        if (m == MOVE_NONE)
         {
-            //add to the san move list
-            PyObject* move = Py_BuildValue("s", SAN::move_to_san(pos, m, notation).c_str());
-            PyList_Append(sanMoves, move);
-            Py_XDECREF(move);
-
-            //do the move
-            states->emplace_back();
-            pos.do_move(m, states->back());
-        }
-        else
-        {
-            PyErr_SetString(PyExc_ValueError,
-                            (std::string("Invalid move '") + moveStr + "'").c_str());
+            Py_XDECREF(sanMoves);
             return NULL;
         }
+        //add to the san move list
+        PyObject* move = Py_BuildValue("s", SAN::move_to_san(pos, m, notation).c_str());
+        PyList_Append(sanMoves, move);
+        Py_XDECREF(move);
+
+        //do the move
+        states->emplace_back();
+        pos.do_move(m, states->back());
     }
     PyObject* Result = Py_BuildValue("O", sanMoves);
     Py_XDECREF(sanMoves);
@@ -338,9 +334,10 @@ extern "C" PyObject* pyffish_isCapture(PyObject* self, PyObject* args) {
     StateListPtr states(new std::deque<StateInfo>(1));
     if (!buildPosition(pos, states, variant, fen, moveList, chess960))
         return NULL;
-    std::string moveStr = move;
-
-    return Py_BuildValue("O", pos.capture(UCI::to_move(pos, moveStr)) ? Py_True : Py_False);
+    Move m = parseMove(pos, move);
+    if (m == MOVE_NONE)
+        return NULL;
+    return Py_BuildValue("O", pos.capture(m) ? Py_True : Py_False);
 }
 
 // INPUT variant, fen, move list
