@@ -2040,6 +2040,10 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta,
     ss->inCheck = pos.checkers();
     moveCount   = 0;
 
+    // Check for the available remaining time
+    if (is_mainthread())
+        main_manager()->check_time(*this);
+
     // Used to send selDepth info to GUI (selDepth counts from 1, ply from 0)
     if (PvNode && selDepth < ss->ply + 1)
         selDepth = ss->ply + 1;
@@ -2507,8 +2511,9 @@ void SearchManager::check_time(Search::Worker& worker) {
 
     if (
       // Later we rely on the fact that we can at least use the mainthread previous
-      // root-search score and PV in a multithreaded environment to prove mated-in scores.
-      worker.rootDepth >= 1
+      // root-search score and PV in a multithreaded environment to prove mated-in scores,
+      // so do not stop before the first root move has a score.
+      worker.rootMoves[0].score != -VALUE_INFINITE
       && ((worker.limits.use_time_management() && (elapsed > tm.maximum() || stopOnPonderhit))
           || (worker.limits.movetime && elapsed >= worker.limits.movetime)
           || (worker.limits.nodes && worker.threads.nodes_searched() >= worker.limits.nodes)))
