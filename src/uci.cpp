@@ -911,8 +911,14 @@ string UCI::move(const Position& pos, Move m) {
     {
         to = make_square(to > from ? pos.castling_kingside_file() : pos.castling_queenside_file(),
                          rank_of(from));
-        // If the castling move is ambiguous with a normal king move, switch to 960 notation
-        if (pos.pseudo_legal(make_move(from, to)))
+        // If the king could also make a normal move to that square, switch to 960 notation.
+        // This must not depend on the pieces on the board, since the move might be a later
+        // or the last move of the position.
+        const Color c  = rank_of(from) == pos.castling_rank(WHITE) ? WHITE : BLACK;
+        PieceType   pt = pos.castling_king_piece(c);
+        if (pt == KING)
+            pt = pos.king_type();
+        if ((moves_bb(c, pt, from, 0) | moves_bb<true>(c, pt, from, 0)) & to)
             to = to_sq(m);
     }
 
