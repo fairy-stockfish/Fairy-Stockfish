@@ -184,6 +184,16 @@ describe('board.pop()', function () {
   });
 });
 
+describe('board.pop() without moves', function () {
+  it("it does not change the board", () => {
+    let board = new ffish.Board();
+    const fen = board.fen();
+    board.pop();
+    chai.expect(board.fen()).to.equal(fen);
+    board.delete();
+  });
+});
+
 describe('board.reset()', function () {
   it("it resets the board to its starting position", () => {
     let board = new ffish.Board();
@@ -270,8 +280,10 @@ describe('board.variationSan(uciMoves)', function () {
     board.push("e2e4")
     const sanMoves = board.variationSan("e7e5 g1f3 b8c6 f1c4");
     chai.expect(sanMoves).to.equal("1...e5 2. Nf3 Nc6 3. Bc4");
+    const fen = board.fen();
     const sanMovesInvalid = board.variationSan("e7e5 g1f3 b8c6 f1c7");
     chai.expect(sanMovesInvalid).to.equal("");
+    chai.expect(board.fen()).to.equal(fen);
     board.delete();
   });
 });
@@ -993,6 +1005,24 @@ describe('game.mainlineMoves()', function () {
        chai.expect(game.mainlineMoves()).to.equal('e2e4 b8c6 b1c3 g8f6 d2d4 d7d5 e4e5 f6e4 f1b5 a7a6 b5c6 b7c6 g1e2 c8f5 e1g1 e7e6 f2f3 e4c3 b2c3 h7h5 N@e3 N@h4 N@a5 B@d7 e3f5 h4f5 B@b7 N@e3 a5c6 e3d1 c6d8 a8d8 f1d1 Q@b5 b7a6 b5a6 P@d3 N@e3 c1e3 f5e3 P@d6 e3d1 a1d1 B@e3 g1h1 f8d6 e5d6 a6d6 B@b4 d6b4 c3b4 P@f2 Q@f1 R@g1 f1g1 f2g1q d1g1 P@f2 N@g6 f2g1q e2g1 Q@e7 Q@d6 f7g6 d6e7 e8e7 R@f7 e7f7 N@e5 f7g8 N@f6 g7f6 Q@f7');
        game.delete();
      });
+  });
+});
+
+describe('ffish.readGamePGN(pgn) with different line breaks', function () {
+  it("it reads all moves", () => {
+    const pgns = [
+      '1. e4 e5\n2. Nf3 Nc6 *\n',
+      '1. e4 e5\r\n2. Nf3 Nc6 *\r\n',
+      '1. e4 e5 2. Nf3 {a comment\nover two lines} Nc6 1-0',
+      '1. e4 e5 2. Nf3 (2. Nc3\nNf6) Nc6 1-0',
+      '1. e4 e5 2. Nf3 Nc6 $1',
+      '1. e4 e5 2. Nf3 Nc6 (2... Nf6',
+    ];
+    for (const pgn of pgns) {
+      let game = ffish.readGamePGN('[Event "Test"]\n\n' + pgn);
+      chai.expect(game.mainlineMoves()).to.equal('e2e4 e7e5 g1f3 b8c6');
+      game.delete();
+    }
   });
 });
 

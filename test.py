@@ -470,6 +470,31 @@ class TestPyffish(unittest.TestCase):
             with self.assertRaises(ValueError):
                 call()
 
+    def test_invalid_move(self):
+        moves = ["e2e4", "e2e4"]
+        calls = [
+            lambda: sf.get_san_moves("chess", CHESS, moves),
+            lambda: sf.legal_moves("chess", CHESS, moves),
+            lambda: sf.get_fen("chess", CHESS, moves),
+            lambda: sf.gives_check("chess", CHESS, moves),
+            lambda: sf.is_capture("chess", CHESS, moves, "e7e5"),
+            lambda: sf.piece_to_partner("chess", CHESS, moves),
+            lambda: sf.is_immediate_game_end("chess", CHESS, moves),
+            lambda: sf.is_optional_game_end("chess", CHESS, moves),
+            lambda: sf.has_insufficient_material("chess", CHESS, moves),
+        ]
+        for call in calls:
+            with self.assertRaises(ValueError):
+                call()
+        with self.assertRaises(ValueError):
+            sf.get_san("chess", CHESS, "e2e5")
+        with self.assertRaises(ValueError):
+            sf.is_capture("chess", CHESS, [], "e2e5")
+        with self.assertRaises(TypeError):
+            sf.legal_moves("chess", CHESS, [5])
+        with self.assertRaises(TypeError):
+            sf.get_san_moves("chess", CHESS, [5])
+
     def test_legal_moves(self):
         fen = "10/10/10/10/10/k9/10/K9 w - - 0 1"
         result = sf.legal_moves("capablanca", fen, [])

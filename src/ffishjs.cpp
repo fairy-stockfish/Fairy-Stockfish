@@ -18,6 +18,7 @@
 
 #include <emscripten.h>
 #include <emscripten/bind.h>
+#include <algorithm>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -166,6 +167,8 @@ class Board {
     }
 
     void pop() {
+        if (moveStack.empty())
+            return;
         pos.undo_move(this->moveStack.back());
         moveStack.pop_back();
         uciMoveStack.pop_back();
@@ -221,7 +224,10 @@ class Board {
         {
             const Move move = UCI::to_move(this->pos, uciMove);
             if (is_move_none<true>(move, uciMove, pos))
-                return "";
+            {
+                variationSan.clear();
+                break;
+            }
             moves.emplace_back(UCI::to_move(this->pos, uciMove));
             if (first)
             {
@@ -542,6 +548,11 @@ class Game {
 };
 
 
+// Returns the index of the next line break or the end of the string
+size_t find_line_end(const std::string& pgn, size_t curIdx) {
+    return std::min(pgn.find('\n', curIdx), pgn.size());
+}
+
 bool skip_comment(const std::string& pgn, size_t& curIdx, size_t& lineEnd) {
     curIdx = pgn.find('}', curIdx);
     if (curIdx == std::string::npos)
@@ -550,7 +561,7 @@ bool skip_comment(const std::string& pgn, size_t& curIdx, size_t& lineEnd) {
         return false;
     }
     if (curIdx > lineEnd)
-        lineEnd = pgn.find('\n', curIdx);
+        lineEnd = find_line_end(pgn, curIdx);
     return true;
 }
 
@@ -559,12 +570,12 @@ Game read_game_pgn(std::string pgn) {
     size_t lineStart     = 0;
     bool   headersParsed = false;
 
+    // Line breaks can be written as CRLF
+    pgn.erase(std::remove(pgn.begin(), pgn.end(), '\r'), pgn.end());
+
     while (true)
     {
-        size_t lineEnd = pgn.find('\n', lineStart);
-
-        if (lineEnd == std::string::npos)
-            lineEnd = pgn.size();
+        size_t lineEnd = find_line_end(pgn, lineStart);
 
         if (!headersParsed && pgn[lineStart] == '[')
         {
@@ -645,14 +656,16 @@ Game read_game_pgn(std::string pgn) {
                     default :;  // pass
                     }
                     ++curIdx;
+                    if (curIdx >= pgn.size())
+                        return game;
                     if (curIdx > lineEnd)
-                        lineEnd = pgn.find('\n', curIdx);
+                        lineEnd = find_line_end(pgn, curIdx);
                 }
 
                 if (pgn[curIdx] == '$')
                 {
                     // we are at a glyph
-                    curIdx = pgn.find(' ', curIdx);
+                    curIdx = std::min(pgn.find(' ', curIdx), lineEnd);
                 }
 
                 if (pgn[curIdx] >= '0' && pgn[curIdx] <= '9')
