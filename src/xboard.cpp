@@ -313,6 +313,9 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "new")
     {
         stop();
+        // Other variants are selected by the variant command after this one
+        if (Options["UCI_Variant"] != "chess")
+            Options["UCI_Variant"].set_default("chess");
         Search::clear();
         setboard();
         // play second by default
@@ -359,6 +362,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                 num = std::stoi(token.substr(0, idx)) * 60 + std::stoi(token.substr(idx + 1));
             else
                 num = std::stoi(token) * 60;
+            limits.movetime    = 0;
             limits.time[WHITE] = num * 1000;
             limits.time[BLACK] = num * 1000;
             // Increment, read as a real number of seconds. The protocol only

@@ -52,6 +52,10 @@ cat << EOF > usi.exp
    send "usi\\n"
    expect "default shogi"
    expect "usiok"
+   # The byoyomi counts even if the main time is given after it
+   send "position startpos\\n"
+   send "go byoyomi 100 btime 0 wtime 0\\n"
+   expect "bestmove"
    send "quit\\n"
    expect eof
 EOF
@@ -126,6 +130,11 @@ cat << EOF > xboard.exp
    expect "Hint: d6f6"
    send "usermove d6e6\\n"
    expect "move a3a4"
+   # A new game is a chess game unless a variant is selected
+   send "variant capablanca\\n"
+   send "new\\n"
+   send "d\\n"
+   expect "Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
    send "quit\\n"
    expect eof
 EOF
