@@ -634,6 +634,11 @@ class TestPyffish(unittest.TestCase):
         fen = "r1q1q1r1/8/3k4/8/8/8/8/4K3 w ega - 0 1"
         self.assertEqual(sf.get_fen("castlingqueen", fen, [], True), fen)
 
+    def test_many_moves(self):
+        # Each move is combined with each free square for the duck
+        result = sf.legal_moves("duck", "Q5Q1/3Q4/1Q5Q/4Q3/1Q5Q/3Q1Q2/Q5kQ/2QK2Q1 w - - 0 1", [])
+        self.assertEqual(len(result), 10997)
+
     def test_wall_only_evasions(self):
         # A wall placed without moving a piece can block a check
         moves = sf.legal_moves("atlantis", "7k/8/8/8/8/8/8/K6r w - - 0 1", [])

@@ -20,7 +20,9 @@
 #define MOVEGEN_H_INCLUDED
 
 #include <algorithm>
+#include <memory>
 
+#include "bitboard.h"
 #include "types.h"
 
 namespace Stockfish {
@@ -47,13 +49,51 @@ struct ExtMove: public Move {
 
 inline bool operator<(const ExtMove& f, const ExtMove& s) { return f.value < s.value; }
 
-template<GenType>
-ExtMove* generate(const Position& pos, ExtMove* moveList);
+/// MoveBuffer is a list of moves that grows as needed. All moves are written by
+/// append(), which ensures that there is room for them. Pointers to the moves
+/// are only valid until the next call of append().
+class MoveBuffer {
 
-/// acquire_move_buffer() and release_move_buffer() hand out buffers of MAX_MOVES
-/// moves from a per-thread pool. Buffers have to be released in reverse order.
-ExtMove* acquire_move_buffer();
-void     release_move_buffer(ExtMove* buffer);
+   public:
+    ExtMove* begin() const { return moves.get(); }
+    ExtMove* end() const { return last; }
+    void     truncate(ExtMove* newEnd) { last = newEnd; }
+
+    void append(Move move) {
+        if (last == limit)
+            grow();
+        *last++ = move;
+    }
+
+    // Appends the move returned by makeMove for each of the squares
+    template<typename MakeMove>
+    void append(Bitboard squares, MakeMove makeMove) {
+        if (!squares)
+            return;
+        if (limit - last < SQUARE_NB)
+            grow();
+        ExtMove* out = last;
+        while (squares)
+            *out++ = makeMove(pop_lsb(squares));
+        last = out;
+    }
+
+   private:
+    // Adds room for at least SQUARE_NB moves
+    void grow();
+
+    std::unique_ptr<ExtMove[]> moves;
+    ExtMove*                   last  = nullptr;
+    ExtMove*                   limit = nullptr;
+};
+
+template<GenType>
+void generate(const Position& pos, MoveBuffer& moveList);
+
+/// acquire_move_buffer() and release_move_buffer() hand out empty buffers from
+/// a per-thread pool. Buffers have to be released in reverse order.
+MoveBuffer& acquire_move_buffer();
+void        release_move_buffer(MoveBuffer& buffer);
 
 /// The MoveList struct is a simple wrapper around generate(). It sometimes comes
 /// in handy to use this class instead of the low level generate() function.
@@ -61,22 +101,22 @@ template<GenType T>
 struct MoveList {
 
     explicit MoveList(const Position& pos) :
-        moveList(acquire_move_buffer()),
-        last(generate<T>(pos, moveList)) {}
+        moveList(acquire_move_buffer()) {
+        generate<T>(pos, moveList);
+    }
     ~MoveList() { release_move_buffer(moveList); }
 
     // The buffer has to be released exactly once, in reverse order of acquisition
     MoveList(const MoveList&)            = delete;
     MoveList& operator=(const MoveList&) = delete;
 
-    const ExtMove* begin() const { return moveList; }
-    const ExtMove* end() const { return last; }
-    size_t         size() const { return last - moveList; }
+    const ExtMove* begin() const { return moveList.begin(); }
+    const ExtMove* end() const { return moveList.end(); }
+    size_t         size() const { return end() - begin(); }
     bool           contains(Move move) const { return std::find(begin(), end(), move) != end(); }
 
    private:
-    ExtMove* const moveList;
-    ExtMove*       last;
+    MoveBuffer& moveList;
 };
 
 }  // namespace Stockfish

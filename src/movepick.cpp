@@ -107,12 +107,12 @@ struct MoveSorter {
 // Sort moves in descending order up to and including a given limit.
 // The order of moves smaller than the limit is left unspecified.
 void partial_insertion_sort(ExtMove* begin, ExtMove* end, int limit) {
-    ExtMove *sortedEnd = begin, *p = begin + 1;
-
-#ifdef USE_AVX512
     if (begin == end)
         return;
 
+    ExtMove *sortedEnd = begin, *p = begin + 1;
+
+#ifdef USE_AVX512
     MoveSorter sorter(*begin);
     for (; p < end; ++p)
     {
@@ -350,8 +350,11 @@ top:
     case CAPTURE_INIT :
     case PROBCUT_INIT :
     case QCAPTURE_INIT :
-        cur = endBadCaptures = moves;
-        endCur = endCaptures = generate<CAPTURES>(pos, cur);
+        generate<CAPTURES>(pos, moves);
+        cur             = moves.begin();
+        endCur          = moves.end();
+        captureCount    = endCur - cur;
+        badCaptureCount = 0;
 
         score<CAPTURES>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
@@ -363,7 +366,7 @@ top:
                 if (pos.see_ge(*cur, -cur->value / 18
                                        - 500 * (pos.captures_to_hand() && pos.gives_check(*cur))))
                     return true;
-                std::swap(*endBadCaptures++, *cur);
+                std::swap(moves.begin()[badCaptureCount++], *cur);
                 return false;
             }))
             return *(cur - 1);
@@ -372,21 +375,16 @@ top:
         [[fallthrough]];
 
     case QUIET_INIT :
-        if (!skipQuiets)
+        // Skip quiet moves in case of mandatory captures
+        if (!skipQuiets && !(pos.must_capture() && pos.has_capture()))
         {
-            // Skip quiet moves in case of mandatory captures
-            if (pos.must_capture() && pos.has_capture())
-                endCur = endGenerated = endCaptures;
-            else
-            {
-                endCur = endGenerated = generate<QUIETS>(pos, cur);
+            generate<QUIETS>(pos, moves);
+            cur    = moves.begin() + captureCount;
+            endCur = moves.end();
 
-                score<QUIETS>();
-                partial_insertion_sort(cur, endCur, -3560 * depth);
-            }
+            score<QUIETS>();
+            partial_insertion_sort(cur, endCur, -3560 * depth);
         }
-        else
-            endGenerated = endCaptures;  // No quiet moves, endGenerated is read below
 
         ++stage;
         [[fallthrough]];
@@ -396,8 +394,8 @@ top:
             return *(cur - 1);
 
         // Prepare the pointers to loop over the bad captures
-        cur    = moves;
-        endCur = endBadCaptures;
+        cur    = moves.begin();
+        endCur = cur + badCaptureCount;
 
         ++stage;
         [[fallthrough]];
@@ -407,8 +405,8 @@ top:
             return *(cur - 1);
 
         // Prepare the pointers to loop over quiets again
-        cur    = endCaptures;
-        endCur = endGenerated;
+        cur    = moves.begin() + captureCount;
+        endCur = moves.end();
 
         ++stage;
         [[fallthrough]];
@@ -420,8 +418,9 @@ top:
         return Move::none();
 
     case EVASION_INIT :
-        cur    = moves;
-        endCur = endGenerated = generate<EVASIONS>(pos, cur);
+        generate<EVASIONS>(pos, moves);
+        cur    = moves.begin();
+        endCur = moves.end();
 
         score<EVASIONS>();
         partial_insertion_sort(cur, endCur, std::numeric_limits<int>::min());
