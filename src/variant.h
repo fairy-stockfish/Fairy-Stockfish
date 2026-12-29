@@ -75,6 +75,8 @@ struct Variant {
     PieceSet    promotionPawnTypes[COLOR_NB]            = {piece_set(PAWN), piece_set(PAWN)};
     PieceSet    promotionPieceTypes[COLOR_NB]    = {piece_set(QUEEN) | ROOK | BISHOP | KNIGHT,
                                                     piece_set(QUEEN) | ROOK | BISHOP | KNIGHT};
+    Bitboard promotionSquares[COLOR_NB] = {};
+    PieceSet promotionSquarePieceTypes[COLOR_NB][SQUARE_NB] = {};
     bool        sittuyinPromotion                = false;
     int         promotionLimit[PIECE_TYPE_NB]    = {};  // 0 means unlimited
     PieceType   promotedPieceType[PIECE_TYPE_NB] = {};
@@ -237,6 +239,9 @@ struct Variant {
         // clear promotion types to ensure consistency
         promotionPieceTypes[WHITE] = NO_PIECE_SET;
         promotionPieceTypes[BLACK] = NO_PIECE_SET;
+        for (Color c : {WHITE, BLACK})
+            for (PieceSet& ps : promotionSquarePieceTypes[c])
+                ps &= ~piece_set(pt);
     }
 
     // Reset values that always need to be redefined

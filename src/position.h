@@ -149,6 +149,7 @@ class Position {
     bool               piece_promotion_on_capture() const;
     bool               mandatory_pawn_promotion() const;
     bool               mandatory_piece_promotion() const;
+    PieceSet           promotion_piece_types(Color c, Square s) const;
     bool               piece_demotion() const;
     bool               blast_on_capture() const;
     PieceSet           blast_immune_types() const;
@@ -493,6 +494,13 @@ inline PieceType Position::main_promotion_pawn_type(Color c) const {
 inline PieceSet Position::promotion_piece_types(Color c) const {
     assert(var != nullptr);
     return var->promotionPieceTypes[c];
+}
+
+inline PieceSet Position::promotion_piece_types(Color c, Square s) const {
+    assert(var != nullptr);
+    return var->promotionSquares[c] & make_bitboard(s)
+        ? var->promotionSquarePieceTypes[c][s]
+        : var->promotionPieceTypes[c];
 }
 
 inline bool Position::sittuyin_promotion() const {

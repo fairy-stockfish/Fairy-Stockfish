@@ -59,6 +59,7 @@ class VariantParser {
     bool parse_attribute(const std::string& key, T& target);
     template<bool Current = true, class T>
     bool parse_attribute(const std::string& key, T& target, std::string pieceToChar);
+    void parse_promotion_squares(const std::string& key, Variant* v, std::initializer_list<Color> colors);
 };
 
 }  // namespace Stockfish

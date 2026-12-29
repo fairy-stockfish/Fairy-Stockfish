@@ -280,6 +280,84 @@ bool VariantParser<DoCheck>::parse_attribute(const std::string& key,
 }
 
 template<bool DoCheck>
+void VariantParser<DoCheck>::parse_promotion_squares(
+    const std::string& key,
+    Variant* v,
+    std::initializer_list<Color> colors) {
+
+    const auto& it = config.find(key);
+    if (it == config.end())
+        return;
+
+    std::string entry;
+    std::stringstream ss(it->second);
+
+    while (ss >> entry)
+    {
+        auto reject = [&](const std::string& reason) {
+            errors.push_back(key + " - " + reason + ": " + entry);
+        };
+
+        const size_t sep = entry.find(':');
+        const std::string square = entry.substr(0, sep);
+        const std::string pieces =
+            sep == std::string::npos ? "" : entry.substr(sep + 1);
+
+        if (pieces.empty() || pieces.find(':') != std::string::npos)
+        {
+            reject("Invalid syntax");
+            continue;
+        }
+
+        const bool wellFormed =
+            square.size() >= 2 && square.size() <= 3 && square[1] != '0'
+            && square.find_first_not_of("0123456789", 1) == std::string::npos;
+
+        const int file = wellFormed ? square[0] - 'a' : -1;
+        const int rank = wellFormed ? std::stoi(square.substr(1)) - 1 : -1;
+
+        if (file < FILE_A || file > std::min(v->maxFile, FILE_MAX)
+            || rank < RANK_1 || rank > std::min(v->maxRank, RANK_MAX))
+        {
+            reject("Invalid square");
+            continue;
+        }
+
+        PieceSet types = NO_PIECE_SET;
+        bool valid = true;
+
+        if (pieces != "-")
+            for (char token : pieces)
+            {
+                const size_t idx = v->pieceToChar.find(toupper(token));
+
+                if (idx == std::string::npos)
+                    valid = false;
+                else
+                    types |= PieceType(idx);
+            }
+
+        for (Color c : colors)
+            if (types & ~v->promotionPieceTypes[c])
+                valid = false;
+
+        if (!valid)
+        {
+            reject("Invalid promotion piece type");
+            continue;
+        }
+
+        const Square s = make_square(File(file), Rank(rank));
+
+        for (Color c : colors)
+        {
+            v->promotionSquares[c] |= make_bitboard(s);
+            v->promotionSquarePieceTypes[c][s] = types;
+        }
+    }
+}
+
+template<bool DoCheck>
 Variant* VariantParser<DoCheck>::parse() {
     Variant* v = new Variant();
     v->reset_pieces();
@@ -434,6 +512,12 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     parse_attribute("promotionPieceTypes", v->promotionPieceTypes[BLACK], v->pieceToChar);
     parse_attribute("promotionPieceTypesWhite", v->promotionPieceTypes[WHITE], v->pieceToChar);
     parse_attribute("promotionPieceTypesBlack", v->promotionPieceTypes[BLACK], v->pieceToChar);
+    if (config.find("promotionSquares") != config.end())
+        v->promotionSquares[WHITE] = v->promotionSquares[BLACK] = 0;
+    
+    parse_promotion_squares("promotionSquares", v, {WHITE, BLACK});
+    parse_promotion_squares("promotionSquaresWhite", v, {WHITE});
+    parse_promotion_squares("promotionSquaresBlack", v, {BLACK});
     parse_attribute("sittuyinPromotion", v->sittuyinPromotion);
     // promotion limit
     const auto& it_prom_limit = config.find("promotionLimit");
@@ -703,6 +787,17 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
         if (v->wallingRule == DUCK)
             errors.push_back("Can not use kings with wallingRule = duck.");
     }
+
+    for (Color c : {WHITE, BLACK})
+        for (Bitboard b = v->promotionSquares[c]; b;)
+            if (v->promotionSquarePieceTypes[c][pop_lsb(b)]
+                & ~v->promotionPieceTypes[c])
+            {
+                errors.push_back(
+                    "promotionSquares must be a subset of promotionPieceTypes.");
+                break;
+            }
+
     // Options incompatible with royal kings OR pseudo-royal kings. Possible in theory though:
     // 1. In blast variants, moving a (pseudo-)royal blastImmuneType into another piece is legal.
     // 2. In blast variants, capturing a piece next to a (pseudo-)royal blastImmuneType is legal.
