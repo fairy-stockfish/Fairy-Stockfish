@@ -2039,6 +2039,10 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta,
     ss->inCheck = pos.checkers();
     moveCount   = 0;
 
+    // Check for the available remaining time
+    if (is_mainthread())
+        main_manager()->check_time(*this);
+
     // Used to send selDepth info to GUI (selDepth counts from 1, ply from 0)
     if (PvNode && selDepth < ss->ply + 1)
         selDepth = ss->ply + 1;
