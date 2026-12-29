@@ -1309,6 +1309,18 @@ class TestPyffish(unittest.TestCase):
             if game_result is not None:
                 self.assertEqual(result[1], game_result)
 
+    def test_no_checks_remaining(self):
+        board = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+        for color, checks, value in (
+            ("w", "0+3", sf.VALUE_MATE),
+            ("w", "3+0", -sf.VALUE_MATE),
+            ("b", "0+3", -sf.VALUE_MATE),
+            ("b", "3+0", sf.VALUE_MATE),
+        ):
+            fen = "{} {} KQkq - {} 0 1".format(board, color, checks)
+            self.assertEqual(sf.is_immediate_game_end("3check", fen, []), (True, value))
+            self.assertEqual(sf.legal_moves("3check", fen, []), [])
+
     def test_is_immediate_game_end(self):
         self._check_immediate_game_end("capablanca", CAPA, [], False)
 
