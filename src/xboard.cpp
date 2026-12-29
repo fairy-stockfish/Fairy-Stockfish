@@ -350,50 +350,49 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     else if (token == "level" || token == "st" || token == "sd" || token == "time"
              || token == "otim")
     {
-        int num = 0;
+        int num;
         if (token == "level")
         {
-            // moves to go
-            is >> limits.movestogo;
-            // base time in minutes or minutes:seconds
-            is >> token;
-            std::istringstream baseTime(token);
-            int                seconds = 0;
-            char               separator;
-            baseTime >> num >> separator >> seconds;
-            num                = num * 60 + seconds;
-            limits.movetime    = 0;
-            limits.time[WHITE] = num * 1000;
-            limits.time[BLACK] = num * 1000;
+            int         movesToGo, minutes, seconds = 0;
+            std::string baseTime;
+            char        separator;
             // Increment, read as a real number of seconds. The protocol only
             // documents whole seconds here, but the clocks themselves are
             // exchanged in centiseconds via time/otim, so the increment is the
             // only part of a time control such as 10+0.1 that could not be
             // expressed.
-            double inc = 0;
-            is >> inc;
-            limits.inc[WHITE] = TimePoint(inc * 1000);
-            limits.inc[BLACK] = TimePoint(inc * 1000);
+            double inc;
+            is >> movesToGo >> baseTime >> inc;
+            // The base time is given as minutes or minutes:seconds
+            std::istringstream ss(baseTime);
+            // Keep the time control if a parameter is invalid
+            if (is && ss >> minutes
+                && (ss.eof() || (ss >> separator >> seconds && separator == ':')))
+            {
+                limits.movestogo   = movesToGo;
+                limits.movetime    = 0;
+                limits.time[WHITE] = limits.time[BLACK] = (minutes * 60 + seconds) * 1000;
+                limits.inc[WHITE] = limits.inc[BLACK] = TimePoint(inc * 1000);
+            }
         }
+        else if (!(is >> num))
+        {}
         else if (token == "sd")
-            is >> limits.depth;
+            limits.depth = num;
         else if (token == "st")
         {
-            is >> num;
             limits.movetime    = num * 1000;
             limits.time[WHITE] = limits.time[BLACK] = 0;
         }
         // Note: time/otim are in centi-, not milliseconds
         else if (token == "time")
         {
-            is >> num;
             Color us = playColor != COLOR_NB ? playColor : pos.side_to_move();
             if (limits.time[us])
                 limits.time[us] = num * 10;
         }
         else if (token == "otim")
         {
-            is >> num;
             Color them = playColor != COLOR_NB ? ~playColor : ~pos.side_to_move();
             if (limits.time[them])
                 limits.time[them] = num * 10;
@@ -533,10 +532,12 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
     }
     else if (token == "holding")
     {
-        bool thinking = stop();
+        // The command is ignored in variants without pieces in hand
+        const bool hasHoldings = pos.fen().find(']') != std::string::npos;
+        const bool thinking    = hasHoldings && stop();
         // holding [<white>] [<black>] <color><piece>
         std::string white_holdings, black_holdings;
-        if (std::getline(is, token, '[') && std::getline(is, white_holdings, ']')
+        if (hasHoldings && std::getline(is, token, '[') && std::getline(is, white_holdings, ']')
             && std::getline(is, token, '[') && std::getline(is, black_holdings, ']'))
         {
             std::string fen;
@@ -544,12 +545,9 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             // Use the obtained holding if available to avoid race conditions
             if (is >> color && is >> pieceType)
             {
-                fen                 = pos.fen();
-                size_t endOfHolding = fen.find(']');
-                // Ignore the piece in variants without pieces in hand
-                if (endOfHolding != std::string::npos)
-                    fen.insert(endOfHolding, 1,
-                               toupper(color) == 'B' ? tolower(pieceType) : toupper(pieceType));
+                fen = pos.fen();
+                fen.insert(fen.find(']'), 1,
+                           toupper(color) == 'B' ? tolower(pieceType) : toupper(pieceType));
             }
             else
             {
