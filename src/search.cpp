@@ -389,7 +389,7 @@ void Search::Worker::start_searching() {
     // In rare cases, output_pv() may change the ponder move through syzygy_extend_pv()
     std::string ponder;
     if (bestThread->rootMoves[0].pv.size() > 1)
-        ponder = UCI::move(rootPos, bestThread->rootMoves[0].pv[1]);
+        ponder = UCI::pv(rootPos, bestThread->rootMoves[0].pv)[1];
 
     auto bestmove = UCI::move(rootPos, bestThread->rootMoves[0].pv[0]);
     main_manager()->updates.onBestmove(bestmove, ponder);
@@ -2704,8 +2704,9 @@ void SearchManager::output_pv(Search::Worker&           worker,
             syzygy_extend_pv(worker.options, worker.limits, pos, rootMoves[i], v, multiPV);
 
         std::string pv;
-        for (Move m : usePreviousScore ? rootMoves[i].previousPV : rootMoves[i].pv)
-            pv += UCI::move(pos, m) + " ";
+        for (const auto& move :
+             UCI::pv(pos, usePreviousScore ? rootMoves[i].previousPV : rootMoves[i].pv))
+            pv += move + " ";
 
         // Remove last whitespace
         if (!pv.empty())

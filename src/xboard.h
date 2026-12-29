@@ -68,6 +68,7 @@ class StateMachine {
     Search::LimitsType limits;
     Color              playColor;
     std::string        ponderHighlight;
+    std::string        ponderNotation;  // Notation of the move the engine is pondering on
 };
 
 extern StateMachine* stateMachine;

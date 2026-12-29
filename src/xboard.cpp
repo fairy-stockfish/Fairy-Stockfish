@@ -75,7 +75,9 @@ void StateMachine::ponder() {
         return;
     }
 
-    sync_cout << "Hint: " << UCI::move(pos, ponderMove) << sync_endl;
+    // The notation has to be determined before the move is made
+    ponderNotation = UCI::move(pos, ponderMove);
+    sync_cout << "Hint: " << ponderNotation << sync_endl;
     ponderHighlight = highlight(UCI::square(pos, from_sq(ponderMove)));
     do_move(ponderMove);
     ponderMove = MOVE_NONE;
@@ -586,7 +588,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         if (Threads.main_manager()->ponder)
         {
             assert(moveList.size());
-            if (token == UCI::move(pos, moveList.back()))
+            if (token == ponderNotation)
             {
                 // ponderhit
                 moveAfterSearch                = true;

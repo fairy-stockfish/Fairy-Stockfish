@@ -19,6 +19,24 @@ cat << EOF > uci.exp
    expect eof
 EOF
 
+cat << EOF > ucicastling.exp
+   spawn ./stockfish load variants.ini
+   send "uci\\n"
+   expect "uciok"
+   send "setoption name UCI_Variant value diana\\n"
+   # The king can also move to its castling target square without castling, so
+   # castling is printed as king captures rook, for both sides and at any ply
+   send "position fen 3k1r/6/6/2p1p1/P1P1P1/2PKP1 w k - 0 1\\n"
+   send "go depth 10\\n"
+   expect "pv a2a3 d6f6"
+   expect "bestmove a2a3 ponder d6f6"
+   send "position fen 2pkp1/p1p1p1/2P1P1/6/6/3KNR w K - 0 1\\n"
+   send "go depth 10 searchmoves e1f3\\n"
+   expect "pv e1f3 a5a4 d1f1"
+   send "quit\\n"
+   expect eof
+EOF
+
 cat << EOF > ucci.exp
    spawn ./stockfish
    send "ucci\\n"
@@ -99,11 +117,20 @@ cat << EOF > xboard.exp
    expect "Hint: a2a8"
    send "usermove a2a8\\n"
    expect "1-0 {White wins}"
+   # A king move to the castling target square is not mistaken for the expected castling
+   send "variant diana\\n"
+   send "sd 10\\n"
+   send "setboard 3k1r/6/6/2p1p1/P1P1P1/2PKP1 w k - 0 1\\n"
+   send "go\\n"
+   expect " a2a3 d6f6"
+   expect "Hint: d6f6"
+   send "usermove d6e6\\n"
+   expect "move a3a4"
    send "quit\\n"
    expect eof
 EOF
 
-for exp in uci.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
+for exp in uci.exp ucicastling.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null

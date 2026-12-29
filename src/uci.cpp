@@ -946,6 +946,46 @@ string UCI::move(const Position& pos, Move m) {
 }
 
 
+/// UCI::pv() converts the moves of a PV to strings in coordinate notation.
+/// The notation of a castling move depends on the position in which it is played,
+/// so the moves before it are played on a copy of the root position.
+
+vector<string> UCI::pv(const Position& rootPos, const vector<Move>& moves) {
+
+    // The other moves do not depend on the position, so most PVs need no copy
+    size_t lastCastling = 0;
+    if (!rootPos.is_chess960())
+        for (size_t i = 1; i < moves.size(); ++i)
+            if (type_of(moves[i]) == CASTLING)
+                lastCastling = i;
+
+    Position         copy;
+    deque<StateInfo> states;
+    if (lastCastling)
+    {
+        StateInfo& st = states.emplace_back();
+        copy.set(rootPos.variant(), rootPos.fen(), rootPos.is_chess960(), &st, nullptr);
+        st = *rootPos.state();
+    }
+    const Position& pos = lastCastling ? copy : rootPos;
+
+    vector<string> pv;
+    for (size_t i = 0; i < moves.size(); ++i)
+    {
+        pv.push_back(UCI::move(pos, moves[i]));
+
+        // In two-board variants a dropped piece might not be in hand (yet). Such a
+        // drop is not played, so stay in the position before it from here on.
+        if (i < lastCastling && pos.virtual_drop(moves[i]))
+            lastCastling = 0;
+        if (i < lastCastling)
+            copy.do_move(moves[i], states.emplace_back());
+    }
+
+    return pv;
+}
+
+
 /// UCI::to_move() converts a string representing a move in coordinate notation
 /// (g1f3, a7a8q) to the corresponding legal Move, if any.
 
