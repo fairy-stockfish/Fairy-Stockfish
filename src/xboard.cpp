@@ -351,6 +351,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
              || token == "otim")
     {
         int num;
+        // Checks that nothing follows a number, e.g. a unit
+        const auto endOfNumber = [&is]() { return is.eof() || isspace(is.peek()); };
         if (token == "level")
         {
             int         movesToGo, minutes, seconds = 0;
@@ -366,8 +368,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             // The base time is given as minutes or minutes:seconds
             std::istringstream ss(baseTime);
             // Keep the time control if a parameter is invalid
-            if (is && ss >> minutes
-                && (ss.eof() || (ss >> separator >> seconds && separator == ':')))
+            if (is && endOfNumber() && ss >> minutes
+                && (ss.eof() || (ss >> separator >> seconds && separator == ':' && ss.eof())))
             {
                 limits.movestogo   = movesToGo;
                 limits.movetime    = 0;
@@ -375,7 +377,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                 limits.inc[WHITE] = limits.inc[BLACK] = TimePoint(inc * 1000);
             }
         }
-        else if (!(is >> num))
+        else if (!(is >> num && endOfNumber()))
         {}
         else if (token == "sd")
             limits.depth = num;
