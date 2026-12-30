@@ -148,6 +148,13 @@ cat << EOF > xboard.exp
    send "time x\\n"
    send "go\\n"
    expect "move "
+   # The search time can be a fraction of a second
+   send "new\\n"
+   send "force\\n"
+   send "level 0 60 0\\n"
+   send "st 0.5\\n"
+   send "go\\n"
+   expect "move "
    # A new game is a chess game unless a variant is selected
    send "variant capablanca\\n"
    send "new\\n"

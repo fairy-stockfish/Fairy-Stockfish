@@ -266,7 +266,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                   << "variants=\"" << vars << "\"" << Options << sync_endl;
         sync_cout << "feature done=1" << sync_endl;
     }
-    else if (token == "accepted" || token == "rejected")
+    else if (token == "accepted" || token == "rejected" || token == "post" || token == "nopost")
     {}
     else if (token == "hover" || token == "put")
     {}
@@ -377,15 +377,19 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                 limits.inc[WHITE] = limits.inc[BLACK] = TimePoint(inc * 1000);
             }
         }
+        else if (token == "st")
+        {
+            double seconds;
+            if (is >> seconds && endOfNumber())
+            {
+                limits.movetime    = TimePoint(seconds * 1000);
+                limits.time[WHITE] = limits.time[BLACK] = 0;
+            }
+        }
         else if (!(is >> num && endOfNumber()))
         {}
         else if (token == "sd")
             limits.depth = num;
-        else if (token == "st")
-        {
-            limits.movetime    = num * 1000;
-            limits.time[WHITE] = limits.time[BLACK] = 0;
-        }
         // Note: time/otim are in centi-, not milliseconds
         else if (token == "time")
         {
