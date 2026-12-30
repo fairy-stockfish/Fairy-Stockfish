@@ -319,8 +319,9 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         Search::clear();
         setboard();
         // play second by default
-        playColor   = ~pos.side_to_move();
-        Threads.sit = false;
+        playColor    = ~pos.side_to_move();
+        limits.depth = 0;
+        Threads.sit  = false;
         Partner.reset();
     }
     else if (token == "variant")
