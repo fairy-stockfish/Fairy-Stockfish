@@ -2663,13 +2663,13 @@ void Position::do_null_move(StateInfo& newSt, TranspositionTable& tt) {
 
     st->key ^= Zobrist::side;
     ++st->rule50;
+    st->pass = false;
     prefetch(tt.first_entry(key()));
 
     st->pliesFromNull = 0;
 
     st->capturedPiece = NO_PIECE;
     st->move          = Move::null();
-    st->pass          = false;
 
     sideToMove = ~sideToMove;
 
@@ -2701,6 +2701,9 @@ Key Position::key_after(Move m) const {
     Piece  pc       = moved_piece(m);
     Piece  captured = piece_on(to);
     Key    k        = st->key ^ Zobrist::side;
+
+    if (is_pass(m) && !var->wallOrMove)
+        return adjust_key50<true>(k ^ PassKey);
 
     if (captured)
     {
