@@ -422,8 +422,9 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             std::string passMove = "@@@@";
             if ((m = UCI::to_move(pos, passMove)) != MOVE_NONE)
                 do_move(m);
-            // apply setboard if passing does not lead to a match
-            if (pos.key() != p.key())
+            // apply setboard if passing does not lead to a match. The key hardly depends
+            // on the move counters, so compare the number of the move as well.
+            if (pos.key() != p.key() || pos.game_ply() != p.game_ply())
                 setboard(fen);
         }
         else

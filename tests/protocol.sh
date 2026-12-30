@@ -169,6 +169,12 @@ cat << EOF > xboard.exp
    send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41\\n"
    send "d\\n"
    expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41"
+   send "new\\n"
+   send "variant janggi\\n"
+   send "force\\n"
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 10 6\\n"
+   send "d\\n"
+   expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 10 6"
    # Commands with invalid parameters are ignored
    send "new\\n"
    send "force\\n"
