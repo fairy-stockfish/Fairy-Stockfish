@@ -351,6 +351,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
              || token == "otim")
     {
         int num;
+        // Zero would mean that there is no limit
+        constexpr TimePoint MinTime = 1;
         // Checks that nothing follows a number, e.g. a unit
         const auto endOfNumber = [&is]() { return is.eof() || isspace(is.peek()); };
         if (token == "level")
@@ -373,7 +375,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             {
                 limits.movestogo   = movesToGo;
                 limits.movetime    = 0;
-                limits.time[WHITE] = limits.time[BLACK] = (minutes * 60 + seconds) * 1000;
+                limits.time[WHITE] = limits.time[BLACK] =
+                  std::max(TimePoint(minutes * 60 + seconds) * 1000, MinTime);
                 limits.inc[WHITE] = limits.inc[BLACK] = TimePoint(inc * 1000);
             }
         }
@@ -382,8 +385,7 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             double seconds;
             if (is >> seconds && endOfNumber())
             {
-                // Zero would mean that there is no limit
-                limits.movetime    = std::max(TimePoint(seconds * 1000), TimePoint(1));
+                limits.movetime    = std::max(TimePoint(seconds * 1000), MinTime);
                 limits.time[WHITE] = limits.time[BLACK] = 0;
             }
         }
@@ -396,13 +398,13 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         {
             Color us = playColor != COLOR_NB ? playColor : pos.side_to_move();
             if (limits.time[us])
-                limits.time[us] = num * 10;
+                limits.time[us] = std::max(TimePoint(num) * 10, MinTime);
         }
         else if (token == "otim")
         {
             Color them = playColor != COLOR_NB ? ~playColor : ~pos.side_to_move();
             if (limits.time[them])
-                limits.time[them] = num * 10;
+                limits.time[them] = std::max(TimePoint(num) * 10, MinTime);
         }
     }
     else if (token == "setboard")
