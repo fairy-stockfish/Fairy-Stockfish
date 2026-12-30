@@ -433,11 +433,11 @@ void generate_all(const Position& pos, MoveBuffer& moveList) {
         }
 
         // Workaround for passing: Execute a non-move with any piece
-        if (pos.pass(Us) && !pos.count<KING>(Us) && pos.pieces(Us))
+        if (Type != CAPTURES && pos.pass(Us) && !pos.count<KING>(Us) && pos.pieces(Us))
             moveList.append(make<SPECIAL>(lsb(pos.pieces(Us)), lsb(pos.pieces(Us))));
 
         //if "wall or move", generate walling action with null move
-        if (pos.wall_or_move())
+        if (Type != CAPTURES && pos.wall_or_move())
         {
             make_move_and_gating<SPECIAL>(pos, moveList, Us, lsb(pos.pieces(Us)),
                                           lsb(pos.pieces(Us)));
@@ -454,7 +454,7 @@ void generate_all(const Position& pos, MoveBuffer& moveList) {
             make_move_and_gating<NORMAL>(pos, moveList, Us, ksq, pop_lsb(b));
 
         // Passing move by king
-        if (pos.pass(Us))
+        if (Type != CAPTURES && pos.pass(Us))
             moveList.append(make<SPECIAL>(ksq, ksq));
 
         if ((Type == QUIETS || Type == NON_EVASIONS) && pos.castling_king_piece(Us) == KING
