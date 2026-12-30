@@ -974,7 +974,7 @@ void Search::Worker::clear() {
     refreshTable.clear(networks[numaAccessToken]);
 
     // Entries of the classical evaluation caches are not always a pure function
-    // of their key (e.g. the material key ignores pieces in hand), so reset them
+    // of their key (e.g. the pawn key does not contain walls), so reset them
     // as well to keep searches after ucinewgame reproducible.
     pawnsTable.clear();
     materialTable.clear();

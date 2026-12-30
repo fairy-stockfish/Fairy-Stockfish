@@ -388,7 +388,7 @@ extern "C" PyObject* pyffish_isImmediateGameEnd(PyObject* self, PyObject* args) 
     Position    pos;
     const char *fen, *variant;
     bool        gameEnd;
-    Value       result;
+    Value       result   = VALUE_ZERO;
     int         chess960 = false;
     if (!PyArg_ParseTuple(args, "ssO!|p", &variant, &fen, &PyList_Type, &moveList, &chess960))
     {
@@ -408,7 +408,7 @@ extern "C" PyObject* pyffish_isOptionalGameEnd(PyObject* self, PyObject* args) {
     Position    pos;
     const char *fen, *variant;
     bool        gameEnd;
-    Value       result;
+    Value       result   = VALUE_ZERO;
     int         chess960 = false, countStarted = 0;
     if (!PyArg_ParseTuple(args, "ssO!|pi", &variant, &fen, &PyList_Type, &moveList, &chess960,
                           &countStarted))
