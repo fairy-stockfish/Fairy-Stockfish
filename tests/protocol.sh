@@ -155,6 +155,9 @@ cat << EOF > xboard.exp
    send "st 0.5\\n"
    send "go\\n"
    expect "move "
+   send "st 0.0005\\n"
+   send "go\\n"
+   expect "move "
    # A new game is a chess game unless a variant is selected
    send "variant capablanca\\n"
    send "new\\n"

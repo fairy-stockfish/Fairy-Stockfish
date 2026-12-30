@@ -382,7 +382,8 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             double seconds;
             if (is >> seconds && endOfNumber())
             {
-                limits.movetime    = TimePoint(seconds * 1000);
+                // Zero would mean that there is no limit
+                limits.movetime    = std::max(TimePoint(seconds * 1000), TimePoint(1));
                 limits.time[WHITE] = limits.time[BLACK] = 0;
             }
         }
