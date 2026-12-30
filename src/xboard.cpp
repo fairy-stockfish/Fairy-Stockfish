@@ -417,14 +417,13 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             StateInfo st;
             Position  p;
             p.set(pos.variant(), fen, pos.is_chess960(), &st, pos.this_thread());
-            st.pass = true;  // Not part of the FEN
             Move        m;
             std::string passMove = "@@@@";
             if ((m = UCI::to_move(pos, passMove)) != MOVE_NONE)
                 do_move(m);
-            // apply setboard if passing does not lead to a match. The key hardly depends
-            // on the move counters, so compare the number of the move as well.
-            if (pos.key() != p.key() || pos.game_ply() != p.game_ply())
+            // Apply setboard if passing does not lead to a match. The key of the state does
+            // not depend on the halfmove clock, which GUIs might count differently.
+            if (pos.state()->key != p.state()->key || pos.game_ply() != p.game_ply())
                 setboard(fen);
         }
         else
