@@ -412,12 +412,13 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             StateInfo st;
             Position  p;
             p.set(pos.variant(), fen, pos.is_chess960(), &st, pos.this_thread());
+            st.pass = true;  // Not part of the FEN
             Move        m;
             std::string passMove = "@@@@";
             if ((m = UCI::to_move(pos, passMove)) != MOVE_NONE)
                 do_move(m);
             // apply setboard if passing does not lead to a match
-            if (pos.state()->key != p.state()->key)
+            if (pos.key() != p.key())
                 setboard(fen);
         }
         else

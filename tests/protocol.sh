@@ -139,6 +139,16 @@ cat << EOF > xboard.exp
    expect "Hint: d6f6"
    send "usermove d6e6\\n"
    expect "move a3a4"
+   # A setboard command after a pass is only treated as a pass if the position matches
+   send "variant janggi\\n"
+   send "force\\n"
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 0 1\\n"
+   send "undo\\n"
+   send "d\\n"
+   expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR w - - 0 1"
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41\\n"
+   send "d\\n"
+   expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41"
    # Commands with invalid parameters are ignored
    send "new\\n"
    send "force\\n"
