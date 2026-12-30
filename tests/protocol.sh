@@ -62,6 +62,21 @@ cat << EOF > uciepkeys.exp
    expect eof
 EOF
 
+cat << EOF > ucigatekeys.exp
+   spawn ./stockfish
+   send "setoption name UCI_Variant value seirawan\\n"
+   set keys {}
+   foreach moves {"" "moves g1f3 g8f6 f3g1 f6g8"} {
+      send "position startpos \$moves\\n"
+      send "d\\n"
+      expect -re {Fen: ([^\n\r]*)}
+      expect -re {Key: ([0-9A-F]+)} {lappend keys \$expect_out(1,string)}
+   }
+   if {[llength [lsort -unique \$keys]] != 2} {exit 1}
+   send "quit\\n"
+   expect eof
+EOF
+
 cat << EOF > ucci.exp
    spawn ./stockfish
    send "ucci\\n"
@@ -221,7 +236,7 @@ cat << EOF > xboard.exp
    expect eof
 EOF
 
-for exp in uci.exp ucicastling.exp uciepkeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
+for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null
