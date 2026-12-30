@@ -84,6 +84,10 @@ EOF
 
 cat << EOF > xboard.exp
    spawn ./stockfish load variants.ini
+   # A ponder search before the change of the protocol does not affect XBoard mode
+   send "go ponder\\n"
+   send "stop\\n"
+   expect "bestmove"
    send "xboard\\n"
    send "protover 2\\n"
    expect "feature done=1"

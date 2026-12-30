@@ -594,6 +594,8 @@ void UCIEngine::loop() {
             {
                 engine->stop();
                 engine->wait_for_search_finished();
+                // XBoard mode takes back the ponder move if this is set
+                engine->set_ponderhit(false);
             }
 
             CurrentProtocol       = token == "uci"
