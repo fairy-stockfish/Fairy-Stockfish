@@ -1420,12 +1420,8 @@ ifeq ($(target_windows),yes)
 else ifeq ($(TARGET_KERNEL),Darwin)
   UNIVERSAL_FINAL_FLAGS += $(mac_target_flags)
 else
-  UNIVERSAL_FINAL_FLAGS += -static-libstdc++ -static-libgcc
-  ifeq ($(COMP),ndk)
-    UNIVERSAL_FINAL_FLAGS += -static
-  else
-    UNIVERSAL_FINAL_FLAGS += -lrt -lpthread
-  endif
+  # Do not depend on the version of the C library
+  UNIVERSAL_FINAL_FLAGS += -static
 endif
 
 # $(call arch-namespace,x86-64-avx2) => Stockfish_x86_64_avx2
