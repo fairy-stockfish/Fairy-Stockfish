@@ -46,6 +46,22 @@ cat << EOF > ucicastling.exp
    expect eof
 EOF
 
+# Positions with different en passant squares have different keys
+cat << EOF > uciepkeys.exp
+   spawn ./stockfish
+   send "setoption name UCI_Variant value berolina\\n"
+   set keys {}
+   foreach squares {- e5 e6 e5e6} {
+      send "position fen 4k3/8/8/3P1P2/8/8/8/4K3 w - \$squares 0 1\\n"
+      send "d\\n"
+      expect -re {Fen: ([^\n\r]*)}
+      expect -re {Key: ([0-9A-F]+)} {lappend keys \$expect_out(1,string)}
+   }
+   if {[llength [lsort -unique \$keys]] != 4} {exit 1}
+   send "quit\\n"
+   expect eof
+EOF
+
 cat << EOF > ucci.exp
    spawn ./stockfish
    send "ucci\\n"
@@ -195,7 +211,7 @@ cat << EOF > xboard.exp
    expect eof
 EOF
 
-for exp in uci.exp ucicastling.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
+for exp in uci.exp ucicastling.exp uciepkeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null
