@@ -15,6 +15,15 @@ cat << EOF > uci.exp
    send "uci\\n"
    expect "default chess"
    expect "uciok"
+   # A pass ends the game if the last move was a pass, so the keys have to differ
+   send "setoption name UCI_Variant value janggi\\n"
+   foreach position {{startpos moves e2e2} {fen rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 1 1}} {
+      send "position \$position\\n"
+      send "d\\n"
+      expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 1 1"
+      expect -re {Key: ([0-9A-F]+)} {lappend keys \$expect_out(1,string)}
+   }
+   if {[lindex \$keys 0] == [lindex \$keys 1]} {exit 1}
    send "quit\\n"
    expect eof
 EOF
