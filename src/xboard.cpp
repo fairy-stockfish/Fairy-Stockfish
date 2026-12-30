@@ -341,7 +341,11 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         stop();
         // Other variants are selected by the variant command after this one
         if (Options["UCI_Variant"] != "chess")
+        {
+            if (switch_build_for("chess"))
+                return;
             Options["UCI_Variant"].set_default("chess");
+        }
         Search::clear();
         setboard();
         // play second by default
