@@ -1253,6 +1253,13 @@ class TestPyffish(unittest.TestCase):
         result = sf.gives_check("janggi", "4ka3/4a4/9/4R4/2B6/9/9/5K3/4p4/3r5 b - - 0 113", ["e2f2"])
         self.assertTrue(result)
 
+        # king with an asymmetrical move
+        sf.load_variant_config("[royalhorse:chess]\nking = k:nN")
+        result = sf.gives_check("royalhorse", "8/8/8/3k4/3P4/8/K7/8 w - - 0 1", ["a2c3"])
+        self.assertTrue(result)
+        result = sf.gives_check("royalhorse", "8/8/8/3k4/2RP4/8/K7/8 w - - 0 1", ["a2c3"])
+        self.assertFalse(result)
+
     def test_is_capture(self):
         result = sf.is_capture("chess", CHESS, [], "e2e4")
         self.assertFalse(result)

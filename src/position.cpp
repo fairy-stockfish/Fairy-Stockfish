@@ -1697,7 +1697,8 @@ bool Position::gives_check(Move m) const {
         && !((var->petrifyOnCaptureTypes & type_of(moved_piece(m))) && capture(m))
         && (board_bb(sideToMove, type_of(moved_piece(m))) & square<KING>(~sideToMove)))
     {
-        PieceType pt = type_of(moved_piece(m));
+        PieceType pt     = type_of(moved_piece(m));
+        PieceType movePt = pt == KING ? king_type() : pt;
         if (pt == JANGGI_CANNON)
         {
             if (attacks_bb(sideToMove, pt, to, occupied)
@@ -1705,9 +1706,9 @@ bool Position::gives_check(Move m) const {
                 & square<KING>(~sideToMove))
                 return true;
         }
-        else if (AttackRiderTypes[pt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS))
+        else if (AttackRiderTypes[movePt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS))
         {
-            if (attacks_bb(sideToMove, pt, to, occupied) & square<KING>(~sideToMove))
+            if (attacks_bb(sideToMove, movePt, to, occupied) & square<KING>(~sideToMove))
                 return true;
         }
         else if (check_squares(pt) & to)
