@@ -876,7 +876,10 @@ check_standard_castling(std::array<std::string, 2>&                   castlingIn
 
     for (Color c : {WHITE, BLACK})
     {
-        if (castlingInfoSplitted[c].size() == 0)
+        // With gating, the flags for files can specify gates without castling rights
+        const bool onlyGates =
+          v->gating && castlingInfoSplitted[c].find_first_of("kq") == std::string::npos;
+        if (castlingInfoSplitted[c].size() == 0 || onlyGates)
             continue;
         if (kingPositions[c] != kingPositionsStart[c])
         {

@@ -263,6 +263,9 @@ variant_positions = {
         "8/8/8/8/A7/6k1/8/1K6 w - - 0 1": (False, True),  # KA vs K
     },
     "seirawan": {
+        # gates without castling rights
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/QBBNNRKR[HEhe] w BCDFGbcdfg - 0 1": (False, False),
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPKPPP/RNBQ1BNR[HEhe] b ABCDFGHkqbcdfg - 1 2": (False, False),
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[HEhe] w KQBCDFGkqbcdfg - 0 1": (False, False),  # startpos
         "k7/8/8/8/8/8/8/K7[] w - - 0 1": (True, True),  # K vs K
         "k7/8/8/8/8/8/8/KH6[] w - - 0 1": (False, True),  # KH vs K
@@ -395,6 +398,7 @@ invalid_variant_positions = {
     "seirawan": {
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQK1NR[HEhe] w KQBCDFGkqbcdfg - 0 1",  # white gating flag
         "rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[HEhe] w KQBCDFGkqbcdfg - 0 1",  # black gating flag
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPPKPPP/RNBQ1BNR[HEhe] b KQABCDFGHkqbcdfg - 1 2",  # white king has moved
     }
 }
 
@@ -688,6 +692,16 @@ class TestPyffish(unittest.TestCase):
         self.assertEqual(result, "8/rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1")
         result = sf.get_fen("chess", "r7/1nbqkbnr/pppppppp/8/8/P6P/RPPPPPPR/1NBQKBN1 w KQkq - 0 1", [])
         self.assertEqual(result, "r7/1nbqkbnr/pppppppp/8/8/P6P/RPPPPPPR/1NBQKBN1 w - - 0 1")
+
+        # gates do not imply castling rights
+        fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/QBBNNRKR[EHeh] w BCDFGbcdfg - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), fen)
+        fen = "4k3/8/8/8/8/8/8/R5K1[EH] w AG - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), fen)
+        self.assertNotIn("g1c1", sf.legal_moves("seirawan", fen, []))
+        fen = "4k3/8/8/8/8/8/8/5K1R[] w H - 0 1"
+        self.assertEqual(sf.get_fen("seirawan", fen, []), "4k3/8/8/8/8/8/8/5K1R[] w - - 0 1")
+        self.assertIn("f1h1", sf.legal_moves("seirawan", fen, [], True))
 
         # alternative piece symbols
         result = sf.get_fen("janggi", "rhea1aehr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RHEA1AEHR w - - 0 1", [])

@@ -385,6 +385,7 @@ Position& Position::set(const Variant*  v,
         // the game instead of KQkq and also X-FEN standard that, in case of Chess960,
         // if an inner rook is associated with the castling right, the castling tag is
         // replaced by the file letter of the involved rook, as for the Shredder-FEN.
+        const bool fileFlags = isChess960 || v->chess960;
         while ((ss >> token) && !isspace(token))
         {
             Square rsq;
@@ -441,7 +442,7 @@ Position& Position::set(const Variant*  v,
                     st->gatesBB[c] |= st->castlingKingSquare[c];
                 // Do not set castling rights for gates unless there are no pieces in hand,
                 // which means that the file is referring to a chess960 castling right.
-                else if (!seirawan_gating() || count_in_hand(c, ALL_PIECES) > 0
+                else if (!fileFlags || !seirawan_gating() || count_in_hand(c, ALL_PIECES) > 0
                          || captures_to_hand())
                     continue;
             }
@@ -453,8 +454,9 @@ Position& Position::set(const Variant*  v,
                 set_castling_right(c, rsq);
         }
 
-        // Set castling rights for 960 gating variants
-        if (gating() && castling_enabled())
+        // Set castling rights for 960 gating variants, where the flags for files
+        // specify both gates and castling rights
+        if (gating() && castling_enabled() && fileFlags)
             for (Color c : {WHITE, BLACK})
                 if ((gates(c) & pieces(castling_king_piece(c))) && !castling_rights(c)
                     && (!seirawan_gating() || count_in_hand(c, ALL_PIECES) > 0
@@ -468,6 +470,12 @@ Position& Position::set(const Variant*  v,
                             set_castling_right(c, s);
                     }
                 }
+
+        // Gates are only kept as long as there are pieces to be gated
+        if (seirawan_gating() && !captures_to_hand())
+            for (Color c : {WHITE, BLACK})
+                if (count_in_hand(c, ALL_PIECES) == 0)
+                    st->gatesBB[c] = 0;
 
         // counting limit
         if (counting_rule() && isdigit(ss.peek()))
