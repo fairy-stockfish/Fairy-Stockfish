@@ -1201,6 +1201,11 @@ class Move {
                       & SQUARE_BIT_MASK);
     }
 
+    // Whether the moves are the same apart from the gating square
+    constexpr bool equal_except_gate(const Move& m) const {
+        return (data ^ m.data) % (1U << (2 * SQUARE_BITS + MOVE_TYPE_BITS + PIECE_TYPE_BITS)) == 0;
+    }
+
     constexpr bool is_gating() const {
         return gating_type() && (type_of() == NORMAL || type_of() == CASTLING);
     }

@@ -252,8 +252,22 @@ void MovePicker::score() {
         // The low ply history only exists for the first plies
         const auto* lowPlyHist = ply < LOW_PLY_HISTORY_SIZE ? &(*lowPlyHistory)[ply] : nullptr;
 
+        // Moves that only differ in the gating square are generated in a row
+        // and share all terms except for the gate history
+        Move lastMove  = Move::none();
+        int  lastValue = 0;
+
         for (auto& m : *this)
         {
+            // The gate history is only filled by walling variants
+            const int gateValue = 4 * gateHist[gating_square(m)];
+
+            if (m.equal_except_gate(lastMove))
+            {
+                m.value = lastValue + gateValue;
+                continue;
+            }
+
             const Square    to   = m.to_sq();
             const Piece     pc   = pos.moved_piece(m);
             const PieceType pt   = type_of(pc);
@@ -261,8 +275,6 @@ void MovePicker::score() {
 
             // histories
             int v = 2 * mainHist[from_to(m)];
-            // The gate history is only filled by walling variants
-            v += 4 * gateHist[gating_square(m)];
             // With a single class of pieces the key of the pawn history is close to the
             // key of the position, so the pawn history hardly generalizes
             if (usePawnHist)
@@ -292,7 +304,11 @@ void MovePicker::score() {
             if (lowPlyHist)
                 v += 8 * (*lowPlyHist)[from_to(m)] / (1 + ply);
 
-            m.value = v;
+            m.value = v + gateValue;
+
+            // The exchange evaluation of checks can depend on the gating square
+            lastMove  = pos.check_squares(pt) & to ? Move::none() : m;
+            lastValue = v;
         }
         return;
     }
