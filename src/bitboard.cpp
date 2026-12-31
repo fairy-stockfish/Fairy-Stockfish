@@ -66,37 +66,41 @@ namespace {
 
 // Some magics need to be split in order to reduce memory consumption.
 // Otherwise on a 12x10 board they can be >100 MB.
+// The tables are allocated at startup, so that a universal binary only
+// takes memory for the build that is used.
+struct AttackTables {
 #ifdef LARGEBOARDS
-Bitboard RookTableH[0x11800];           // To store horizontal rook attacks
-Bitboard RookTableV[0x4800];            // To store vertical rook attacks
-Bitboard BishopTable[0x33C00];          // To store bishop attacks
-Bitboard CannonTableH[0x11800];         // To store horizontal cannon attacks
-Bitboard CannonTableV[0x4800];          // To store vertical cannon attacks
-Bitboard LameDabbabaTable[0x500];       // To store lame dabbaba attacks
-Bitboard HorseTable[0x500];             // To store horse attacks
-Bitboard ElephantTable[0x400];          // To store elephant attacks
-Bitboard JanggiElephantTable[0x1C000];  // To store janggi elephant attacks
-Bitboard CannonDiagTable[0x33C00];      // To store diagonal cannon attacks
-Bitboard NightriderTable[0x70200];      // To store nightrider attacks
-Bitboard GrasshopperTableH[0x11800];    // To store horizontal grasshopper attacks
-Bitboard GrasshopperTableV[0x4800];     // To store vertical grasshopper attacks
-Bitboard GrasshopperTableD[0x33C00];    // To store diagonal grasshopper attacks
+    Bitboard RookTableH[0x11800];           // To store horizontal rook attacks
+    Bitboard RookTableV[0x4800];            // To store vertical rook attacks
+    Bitboard BishopTable[0x33C00];          // To store bishop attacks
+    Bitboard CannonTableH[0x11800];         // To store horizontal cannon attacks
+    Bitboard CannonTableV[0x4800];          // To store vertical cannon attacks
+    Bitboard LameDabbabaTable[0x500];       // To store lame dabbaba attacks
+    Bitboard HorseTable[0x500];             // To store horse attacks
+    Bitboard ElephantTable[0x400];          // To store elephant attacks
+    Bitboard JanggiElephantTable[0x1C000];  // To store janggi elephant attacks
+    Bitboard CannonDiagTable[0x33C00];      // To store diagonal cannon attacks
+    Bitboard NightriderTable[0x70200];      // To store nightrider attacks
+    Bitboard GrasshopperTableH[0x11800];    // To store horizontal grasshopper attacks
+    Bitboard GrasshopperTableV[0x4800];     // To store vertical grasshopper attacks
+    Bitboard GrasshopperTableD[0x33C00];    // To store diagonal grasshopper attacks
 #else
-Bitboard RookTableH[0xA00];            // To store horizontal rook attacks
-Bitboard RookTableV[0xA00];            // To store vertical rook attacks
-Bitboard BishopTable[0x1480];          // To store bishop attacks
-Bitboard CannonTableH[0xA00];          // To store horizontal cannon attacks
-Bitboard CannonTableV[0xA00];          // To store vertical cannon attacks
-Bitboard LameDabbabaTable[0x240];      // To store lame dabbaba attacks
-Bitboard HorseTable[0x240];            // To store horse attacks
-Bitboard ElephantTable[0x1A0];         // To store elephant attacks
-Bitboard JanggiElephantTable[0x5C00];  // To store janggi elephant attacks
-Bitboard CannonDiagTable[0x1480];      // To store diagonal cannon attacks
-Bitboard NightriderTable[0x1840];      // To store nightrider attacks
-Bitboard GrasshopperTableH[0xA00];     // To store horizontal grasshopper attacks
-Bitboard GrasshopperTableV[0xA00];     // To store vertical grasshopper attacks
-Bitboard GrasshopperTableD[0x1480];    // To store diagonal grasshopper attacks
+    Bitboard RookTableH[0xA00];            // To store horizontal rook attacks
+    Bitboard RookTableV[0xA00];            // To store vertical rook attacks
+    Bitboard BishopTable[0x1480];          // To store bishop attacks
+    Bitboard CannonTableH[0xA00];          // To store horizontal cannon attacks
+    Bitboard CannonTableV[0xA00];          // To store vertical cannon attacks
+    Bitboard LameDabbabaTable[0x240];      // To store lame dabbaba attacks
+    Bitboard HorseTable[0x240];            // To store horse attacks
+    Bitboard ElephantTable[0x1A0];         // To store elephant attacks
+    Bitboard JanggiElephantTable[0x5C00];  // To store janggi elephant attacks
+    Bitboard CannonDiagTable[0x1480];      // To store diagonal cannon attacks
+    Bitboard NightriderTable[0x1840];      // To store nightrider attacks
+    Bitboard GrasshopperTableH[0xA00];     // To store horizontal grasshopper attacks
+    Bitboard GrasshopperTableV[0xA00];     // To store vertical grasshopper attacks
+    Bitboard GrasshopperTableD[0x1480];    // To store diagonal grasshopper attacks
 #endif
+};
 
 // Rider directions
 const std::map<Direction, int> RookDirectionsV{{NORTH, 0}, {SOUTH, 0}};
@@ -370,6 +374,11 @@ void Bitboards::init() {
     for (Square s1 = SQ_A1; s1 <= SQ_MAX; ++s1)
         for (Square s2 = SQ_A1; s2 <= SQ_MAX; ++s2)
             SquareDistance[s1][s2] = std::max(distance<File>(s1, s2), distance<Rank>(s1, s2));
+
+    static AttackTables* const tables                               = new AttackTables;
+    auto& [RookTableH, RookTableV, BishopTable, CannonTableH, CannonTableV, LameDabbabaTable,
+           HorseTable, ElephantTable, JanggiElephantTable, CannonDiagTable, NightriderTable,
+           GrasshopperTableH, GrasshopperTableV, GrasshopperTableD] = *tables;
 
 #ifdef PRECOMPUTED_MAGICS
     init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH, RookMagicHInit);

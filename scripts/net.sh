@@ -74,4 +74,16 @@ fetch_network() {
   return 1
 }
 
-fetch_network EvalFileDefaultName
+fetch_network EvalFileDefaultName || exit 1
+
+# Dump of the network for the universal build if the compiler does not support #embed
+if [ "$1" = "0" ]; then
+    if ! command -v hexdump >/dev/null 2>&1; then
+        >&2 echo "Embedding the network needs hexdump or a compiler that supports #embed."
+        exit 1
+    fi
+    DUMP_FILE=universal/network_dump.inc
+    echo -n '"' > $DUMP_FILE
+    hexdump -v -e '"\\" "x" 1/1 "%02X"' "$(get_nnue_filename EvalFileDefaultName)" >> $DUMP_FILE
+    echo -n '"' >> $DUMP_FILE
+fi

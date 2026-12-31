@@ -11,6 +11,8 @@ src/.build_sha.txt
 src/.build_date.txt
 src/.build_diffindex.txt
 src/PGOBENCH.out
+src/temp_builds/
+src/universal/network_dump.inc
 
 # Built binary
 src/stockfish*
