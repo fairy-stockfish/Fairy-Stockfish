@@ -67,7 +67,7 @@ struct Entry {
     int      blockedCount;
 };
 
-using Table = HashTable<Entry, 131072>;
+using Table = HashTable<Entry, 16384>;
 
 Entry* probe(const Position& pos);
 
