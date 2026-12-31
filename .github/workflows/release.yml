@@ -87,7 +87,7 @@ jobs:
           cd src && ln -s fairy-stockfish_${{ matrix.config.name }}-universal stockfish
           ../tests/protocol.sh
           ../tests/perft.sh all
-          ../tests/perft.sh largeboard
+          ../tests/perft.sh chess
           rm stockfish
 
       - uses: actions/upload-artifact@v7
