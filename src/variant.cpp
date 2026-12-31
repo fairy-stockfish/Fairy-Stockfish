@@ -2246,7 +2246,8 @@ void VariantMap::parse_istream(std::istream& file) {
             // Reject variants with unsupported combinations of options
             for (const std::string& error : parser.get_errors())
                 std::cerr << "Variant '" << variant << "' rejected: " << error << std::endl;
-            if (v->maxFile <= FILE_MAX && v->maxRank <= RANK_MAX && parser.get_errors().empty())
+            // There is no variant if the board size is not supported
+            if (v && parser.get_errors().empty())
             {
                 add(variant, v);
                 // In order to allow inheritance, we need to temporarily add configured variants
