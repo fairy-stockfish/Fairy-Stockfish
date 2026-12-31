@@ -933,6 +933,14 @@ class TestPyffish(unittest.TestCase):
         result = sf.get_san("chess", fen, "f4d4")
         self.assertEqual(result, "Rfd4")
 
+        # gating moves of two rooks to the same square
+        gating_fen = "r6r/pppkpppp/8/3p4/3P4/8/PPPKPPPP/R6R[HEhe] w AHah - 0 1"
+        self.assertEqual(sf.get_san("seirawan", gating_fen, "a1b1h"), "Rab1/H")
+        self.assertEqual(sf.get_san("seirawan", gating_fen, "h1b1h"), "Rhb1/H")
+        # the other rook has moved already
+        gating_fen = "r6r/pppkpppp/8/3p4/3P4/8/PPPKPPPP/R6R[HEhe] w Aah - 0 1"
+        self.assertEqual(sf.get_san("seirawan", gating_fen, "a1b1h"), "Rb1/H")
+
         result = sf.get_san("chess", fen, "d2d4")
         self.assertEqual(result, "R2d4")
 
@@ -1369,6 +1377,7 @@ class TestPyffish(unittest.TestCase):
 
     def test_is_immediate_game_end(self):
         self._check_immediate_game_end("capablanca", CAPA, [], False)
+        self.assertEqual(sf.is_immediate_game_end("capablanca", CAPA, []), (False, 0))
 
         # Alapo requires enough safe flag pieces, even when extra pieces reached the goal
         self._check_immediate_game_end("alapo", "RR4/6/6/rr4/6/6 b - - 0 1", [], False)
@@ -1401,6 +1410,7 @@ class TestPyffish(unittest.TestCase):
 
     def test_is_optional_game_end(self):
         self._check_optional_game_end("capablanca", CAPA, [], False)
+        self.assertEqual(sf.is_optional_game_end("capablanca", CAPA, []), (False, 0))
 
         # sittuyin stalemate due to optional promotion
         self._check_optional_game_end("sittuyin", "1k4PK/3r4/8/8/8/8/8/8[] w - - 0 1", [], True, sf.VALUE_DRAW)
