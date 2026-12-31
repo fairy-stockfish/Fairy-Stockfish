@@ -47,6 +47,7 @@ Key inHand[PIECE_NB][SQUARE_NB];
 Key checks[COLOR_NB][CHECKS_NB];
 Key wall[SQUARE_NB];
 Key endgame[EG_EVAL_NB];
+Key gates[COLOR_NB][SQUARE_NB];
 
 // Key for the number of pieces of a kind in hand. Negative counts only
 // occur for virtual drops in two-board variants and use the top entries.
@@ -193,6 +194,10 @@ void Position::init() {
 
     for (int i = NO_EG_EVAL; i < EG_EVAL_NB; ++i)
         Zobrist::endgame[i] = rng.rand<Key>();
+
+    for (Color c : {WHITE, BLACK})
+        for (Square s = SQ_A1; s <= SQ_MAX; ++s)
+            Zobrist::gates[c][s] = rng.rand<Key>();
 
     // Prepare the cuckoo tables
     std::fill(std::begin(cuckoo), std::end(cuckoo), 0);
@@ -756,6 +761,10 @@ void Position::set_state() const {
         st->key ^= Zobrist::side;
 
     st->key ^= Zobrist::castling[st->castlingRights];
+
+    for (Color c : {WHITE, BLACK})
+        for (Bitboard b = st->gatesBB[c]; b;)
+            st->key ^= Zobrist::gates[c][pop_lsb(b)];
 
     for (Color c : {WHITE, BLACK})
         for (PieceType pt = PAWN; pt <= KING; ++pt)
@@ -2295,6 +2304,11 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
         && (square<KING>(them) & gates(them) & attacks_bb<ROOK>(to)))
         st->gatesBB[them] ^= square<KING>(them);
 
+    // Update the hash key for removed gates
+    if (gating())
+        for (Color c : {WHITE, BLACK})
+            for (Bitboard b = st->gatesBB[c] ^ st->previous->gatesBB[c]; b;)
+                k ^= Zobrist::gates[c][pop_lsb(b)];
 
     // Remove the blast pieces
     if (captured && (blast_on_capture() || var->petrifyOnCaptureTypes))
