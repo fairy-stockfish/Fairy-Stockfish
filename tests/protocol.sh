@@ -184,6 +184,22 @@ cat << EOF > xboard.exp
    send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41\\n"
    send "d\\n"
    expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 80 41"
+   send "new\\n"
+   send "variant janggi\\n"
+   send "force\\n"
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 10 6\\n"
+   send "d\\n"
+   expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 10 6"
+   # A pass is recognized if the halfmove clock differs
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR w - - 13 10\\n"
+   send "setboard rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 0 10\\n"
+   send "d\\n"
+   expect "Fen: rnba1abnr/4k4/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/4K4/RNBA1ABNR b - - 14 10"
+   # The same position is set again if passing is illegal
+   send "setboard 4k4/9/9/9/4R4/9/9/9/4K4/9 b - - 1 10\\n"
+   send "setboard 4k4/9/9/9/4R4/9/9/9/4K4/9 b - - 18 10\\n"
+   send "d\\n"
+   expect "Fen: 4k4/9/9/9/4R4/9/9/9/4K4/9 b - - 18 10"
    # Commands with invalid parameters are ignored
    send "new\\n"
    send "force\\n"
