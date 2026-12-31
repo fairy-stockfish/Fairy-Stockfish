@@ -275,7 +275,26 @@ cat << EOF > xboard.exp
    expect eof
 EOF
 
-for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
+cat << EOF > xboardponder.exp
+   spawn ./stockfish
+   send "xboard\\n"
+   send "protover 2\\n"
+   expect "feature done=1"
+   send "hard\\n"
+   send "level 0 60 0\\n"
+   send "go\\n"
+   expect -re "\\n6 "
+   send "?\\n"
+   # The clock sent before a ponder hit is used, not the one before our last move
+   expect -re {Hint: (\\w+)\\r}
+   send "time 10\\n"
+   send "usermove \$expect_out(1,string)\\n"
+   expect -re "\\nmove "
+   send "quit\\n"
+   expect eof
+EOF
+
+for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp xboardponder.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null

@@ -45,6 +45,7 @@ class StateMachine {
         playColor       = COLOR_NB;
         ponderMove      = MOVE_NONE;
         ponderHighlight = "";
+        ponderClock     = 0;
     }
     void              go(Search::LimitsType searchLimits, bool ponder = false);
     void              ponder();
@@ -68,6 +69,7 @@ class StateMachine {
     Search::LimitsType limits;
     Color              playColor;
     std::string        ponderHighlight;
+    TimePoint          ponderClock;  // Our clock at the start of the ponder search
 };
 
 extern StateMachine* stateMachine;

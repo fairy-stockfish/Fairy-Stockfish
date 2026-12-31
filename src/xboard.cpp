@@ -78,7 +78,8 @@ void StateMachine::ponder() {
     sync_cout << "Hint: " << UCI::move(pos, ponderMove) << sync_endl;
     ponderHighlight = highlight(UCI::square(pos, from_sq(ponderMove)));
     do_move(ponderMove);
-    ponderMove = MOVE_NONE;
+    ponderMove  = MOVE_NONE;
+    ponderClock = limits.time[pos.side_to_move()];
     go(limits, true);
 }
 
@@ -604,7 +605,11 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
         if (Threads.main_manager()->ponder)
         {
             assert(moveList.size());
-            if (token == UCI::move(pos, moveList.back()))
+            // The ponder search starts before the GUI sends the clock after our last move.
+            // The time management uses less than 90% of the clock, so the search can go on
+            // if at least that much is left. Otherwise search again with the current clock.
+            if (token == UCI::move(pos, moveList.back())
+                && limits.time[pos.side_to_move()] >= ponderClock * 9 / 10)
             {
                 // ponderhit
                 moveAfterSearch                = true;
