@@ -197,6 +197,29 @@ cat << EOF > xboard.exp
    send "st 0.0005\\n"
    send "go\\n"
    expect "move "
+   # A new game removes the depth limit
+   send "new\\n"
+   send "force\\n"
+   send "level 0 60 0\\n"
+   send "sd 1\\n"
+   send "new\\n"
+   send "force\\n"
+   send "go\\n"
+   expect {
+      "move " {exit 1}
+      -timeout 1 timeout {}
+   }
+   send "?\\n"
+   expect "move "
+   # The clock is used if less than a second is left
+   send "new\\n"
+   send "force\\n"
+   send "level 0 60 0\\n"
+   send "level 0 0:00 0\\n"
+   send "time 50\\n"
+   send "otim 50\\n"
+   send "go\\n"
+   expect "move "
    # A new game is a chess game unless a variant is selected
    send "variant capablanca\\n"
    send "new\\n"
