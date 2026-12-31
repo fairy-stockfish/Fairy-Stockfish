@@ -163,7 +163,7 @@ bool set(const std::string& value, Bitboard& target) {
         else if (symbol[0] == '*')
         {
             int rank = std::stoi(symbol.substr(1));
-            if (Rank(rank - 1) > RANK_MAX)
+            if (rank < 1 || Rank(rank - 1) > RANK_MAX)
                 return false;
             target |= rank_bb(Rank(rank - 1));
         }
@@ -171,7 +171,7 @@ bool set(const std::string& value, Bitboard& target) {
         {
             char file = tolower(symbol[0]);
             int  rank = std::stoi(symbol.substr(1));
-            if (Rank(rank - 1) > RANK_MAX || File(file - 'a') > FILE_MAX)
+            if (rank < 1 || Rank(rank - 1) > RANK_MAX || File(file - 'a') > FILE_MAX)
                 return false;
             target |= square_bb(make_square(File(file - 'a'), Rank(rank - 1)));
         }
@@ -375,15 +375,18 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
 
     // Parse deprecate values for backwards compatibility
     Rank promotionRank = RANK_8;
-    if (parse_attribute<false>("promotionRank", promotionRank))
+    if (parse_attribute<false>("promotionRank", promotionRank) && promotionRank <= v->maxRank)
     {
         for (Color c : {WHITE, BLACK})
             v->promotionRegion[c] = zone_bb(c, promotionRank, v->maxRank);
     }
-    Rank doubleStepRank    = RANK_2;
-    Rank doubleStepRankMin = RANK_2;
-    if (parse_attribute<false>("doubleStepRank", doubleStepRank)
-        || parse_attribute<false>("doubleStepRankMin", doubleStepRankMin))
+    Rank doubleStepRank       = RANK_2;
+    Rank doubleStepRankMin    = RANK_2;
+    bool doubleStepRankSet    = parse_attribute<false>("doubleStepRank", doubleStepRank);
+    bool doubleStepRankMinSet = parse_attribute<false>("doubleStepRankMin", doubleStepRankMin);
+    if ((doubleStepRankSet || doubleStepRankMinSet)
+        && std::min(doubleStepRank, doubleStepRankMin) >= RANK_1
+        && std::max(doubleStepRank, doubleStepRankMin) <= v->maxRank)
     {
         for (Color c : {WHITE, BLACK})
             v->doubleStepRegion[c] =
