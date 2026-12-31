@@ -122,6 +122,17 @@ cat << EOF > ucicyclone2.exp
    expect eof
 EOF
 
+# The game does not end at once although the board is full in the start position
+cat << EOF > ucicrusade.exp
+   spawn ./stockfish load variants.ini
+   send "setoption name UCI_Variant value crusade\\n"
+   send "position startpos\\n"
+   send "go perft 1\\n"
+   expect "Nodes searched: 112"
+   send "quit\\n"
+   expect eof
+EOF
+
 cat << EOF > xboard.exp
    spawn ./stockfish load variants.ini
    # A ponder search before the change of the protocol does not affect XBoard mode
@@ -275,7 +286,7 @@ cat << EOF > xboard.exp
    expect eof
 EOF
 
-for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp
+for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp ucicrusade.exp xboard.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null
