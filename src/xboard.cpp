@@ -421,9 +421,10 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
             std::string passMove = "@@@@";
             if ((m = UCI::to_move(pos, passMove)) != MOVE_NONE)
                 do_move(m);
-            // Apply setboard if passing does not lead to a match. The key of the state does
-            // not depend on the halfmove clock, which GUIs might count differently.
-            if (pos.state()->key != p.state()->key || pos.game_ply() != p.game_ply())
+            // Apply setboard if passing is illegal or does not lead to a match. The key of the state
+            // does not depend on the halfmove clock, which GUIs might count differently.
+            if (m == MOVE_NONE || pos.state()->key != p.state()->key
+                || pos.game_ply() != p.game_ply())
                 setboard(fen);
         }
         else
