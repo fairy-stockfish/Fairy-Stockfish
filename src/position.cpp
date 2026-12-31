@@ -1178,27 +1178,27 @@ Position::attackers_to(Square s, Bitboard occupied, Color c, Bitboard janggiCann
     Bitboard b = 0;
     for (PieceSet ps = piece_types(); ps;)
     {
-        PieceType pt = pop_lsb(ps);
-        if (board_bb(c, pt) & s)
+        PieceType pt         = pop_lsb(ps);
+        PieceType move_pt    = pt == KING ? king_type() : pt;
+        Bitboard  candidates = PseudoAttacks[~c][move_pt][s] & pieces(c, pt);
+        // Only look up the attacks if there is a piece in reach
+        if (candidates && (board_bb(c, pt) & s))
         {
-            PieceType move_pt = pt == KING ? king_type() : pt;
             // Consider asymmetrical moves (e.g., horse)
             if (AttackRiderTypes[move_pt] & ASYMMETRICAL_RIDERS)
             {
-                Bitboard asymmetricals = PseudoAttacks[~c][move_pt][s] & pieces(c, pt);
-                while (asymmetricals)
+                while (candidates)
                 {
-                    Square s2 = pop_lsb(asymmetricals);
+                    Square s2 = pop_lsb(candidates);
                     if (attacks_bb(c, move_pt, s2, occupied) & s)
                         b |= s2;
                 }
             }
             else if (pt == JANGGI_CANNON)
-                b |= attacks_bb(~c, move_pt, s, occupied)
-                   & attacks_bb(~c, move_pt, s, occupied & ~janggiCannons)
-                   & pieces(c, JANGGI_CANNON);
+                b |= candidates & attacks_bb(~c, move_pt, s, occupied)
+                   & attacks_bb(~c, move_pt, s, occupied & ~janggiCannons);
             else
-                b |= attacks_bb(~c, move_pt, s, occupied) & pieces(c, pt);
+                b |= candidates & attacks_bb(~c, move_pt, s, occupied);
         }
     }
 
