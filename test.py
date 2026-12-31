@@ -675,6 +675,12 @@ class TestPyffish(unittest.TestCase):
             self.assertIn(f"a1a1,a1{square}", moves)
         self.assertEqual(len(moves), 8)
 
+    def test_enclosing_drop_with_wall(self):
+        # A wall interrupts the line of enclosed pieces
+        fen = "8/8/8/3pp3/3pp3/8/8/P{}p5[PPPPpppp] w 0 1"
+        self.assertEqual(sf.legal_moves("flipello", fen.format("p"), []), ["P@d1"])
+        self.assertEqual(sf.legal_moves("flipello", fen.format("*"), []), ["a1a1"])
+
     def test_get_fen(self):
         result = sf.get_fen("chess", CHESS, [])
         self.assertEqual(result, CHESS)
