@@ -48,7 +48,7 @@ void make_move_and_gating(const Position& pos,
             Square kto =
               make_square(to > from ? pos.castling_kingside_file() : pos.castling_queenside_file(),
                           pos.castling_rank(us));
-            Direction step = kto > from ? EAST : WEST;
+            Direction step = to > from ? EAST : WEST;
             Square    rto  = kto - step;
             b ^= square_bb(to) ^ kto ^ rto;
         }

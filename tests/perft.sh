@@ -19,7 +19,7 @@ cat << 'EOF' > $EXPECT_SCRIPT
 set timeout 120
 lassign [lrange $argv 0 5] var pos depth result chess960 logfile
 log_file -noappend $logfile
-spawn ./stockfish
+spawn ./stockfish load variants.ini
 send "setoption name UCI_Chess960 value $chess960\n"
 send "setoption name UCI_Variant value $var\n"
 send "position $pos\ngo perft $depth\n"
@@ -190,6 +190,9 @@ if [[ $1 == "all" || $1 == "variant" ]]; then
   run_test atomic "fen 1R4kr/4K3/8/8/8/8/8/8 b k - 0 1" 4 17915 true
   run_test extinction "fen rnbqb1kr/pppppppp/8/8/8/8/PPPPPPPP/RNBQB1KR w AHah - 0 1" 4 195286 true
   run_test seirawan "fen qbbrnkrn/pppppppp/8/8/8/8/PPPPPPPP/QBBRNKRN[HEhe] w ABCDEFGHabcdefgh - 0 1" 3 21170 true
+  run_test duck "fen 4k3/8/8/8/8/8/8/6KR w H - 0 1" 2 216000 true
+  run_test atlantis "fen 1n4kr/8/8/8/8/8/8/N5KR w Hh - 0 1" 3 41187 true
+  run_test opposite-castling "fen r5kr/8/8/8/8/8/8/R5KR w AHah - 0 1" 2 478 true
 fi
 
 # large-board variants
