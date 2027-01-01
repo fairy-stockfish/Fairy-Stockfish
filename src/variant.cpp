@@ -2188,7 +2188,8 @@ Variant* Variant::conclude() {
     //Otherwise optimize to pieces actually in the game.
     else
     {
-        connectPieceTypesTrimmed = connectPieceTypes & pieceTypes;
+        connectPieceTypesTrimmed =
+          connectPieceTypes & ALL_PIECES ? pieceTypes : connectPieceTypes & pieceTypes;
     };
 
     return this;

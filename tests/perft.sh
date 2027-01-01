@@ -181,6 +181,7 @@ if [[ $1 == "all" || $1 == "variant" ]]; then
   run_test breakthrough startpos 4 256036
   run_test breakthrough "fen 1p2pp1p/2p2ppp/2P5/8/8/3P2P1/1p1P2PP/1PP1PP1P w - - 1 26" 4 121264
   run_test clobber startpos 3 80063
+  run_test cfour-anyside startpos 4 249628
   run_test flipello startpos 7 55092
   run_test flipersi startpos 9 38208
   run_test crusade startpos 1 112

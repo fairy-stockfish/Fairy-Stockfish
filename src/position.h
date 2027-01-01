@@ -24,6 +24,7 @@
 #include <memory>  // For std::unique_ptr
 #include <string>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include "bitboard.h"
@@ -796,7 +797,7 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
                 {
                     if (!(occupied & make_square(f, max_rank())))
                     {
-                        b |= lsb(candidates & file_bb(f));
+                        b |= msb(candidates & file_bb(f));
                     }
                 }
                 candidates = (shift<EAST>(occupied) | file_bb(FILE_A)) & ~occupied;
@@ -804,7 +805,7 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
                 {
                     if (!(occupied & make_square(max_file(), r)))
                     {
-                        b |= lsb(candidates & rank_bb(r));
+                        b |= msb(candidates & rank_bb(r));
                     }
                 }
             }
@@ -1549,8 +1550,7 @@ inline void Position::move_piece(Square from, Square to) {
     psq += PSQT::psq[pc][to] - PSQT::psq[pc][from];
     if (is_promoted(from))
         promotedPieces ^= fromTo;
-    unpromotedBoard[to]   = unpromotedBoard[from];
-    unpromotedBoard[from] = NO_PIECE;
+    std::swap(unpromotedBoard[from], unpromotedBoard[to]);
     update_piece_keys(pc, from);
     update_piece_keys(pc, to);
 }

@@ -703,6 +703,12 @@ class TestPyffish(unittest.TestCase):
             self.assertIn(f"a1a1,a1{square}", moves)
         self.assertEqual(len(moves), 8)
 
+    def test_walling_region(self):
+        sf.load_variant_config("[wallregion:duck]\nwallingRegion = a5\nwallingRegionWhite = a3\n")
+        for color, square in (("w", "a3"), ("b", "a5")):
+            fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR {} KQkq - 0 1".format(color)
+            self.assertEqual({move[-2:] for move in sf.legal_moves("wallregion", fen, [])}, {square})
+
     def test_enclosing_drop_with_wall(self):
         # A wall interrupts the line of enclosed pieces
         fen = "8/8/8/3pp3/3pp3/8/8/P{}p5[PPPPpppp] w 0 1"
@@ -958,6 +964,19 @@ class TestPyffish(unittest.TestCase):
         moves = ["a1a8"]
         result = sf.get_fen("cambodian", fen, moves, False, False, True)
         self.assertEqual(result, "Rnsmksnr/8/1ppppppp/8/8/1PPPPPPP/8/1NSKMSNR b DEd - 0 1")
+
+    def test_pass(self):
+        # A pass is reversible, even if it is notated as a move of a pawn
+        sf.load_variant_config("[passpawn:giveaway]\npassOnStalemate = true\n")
+        fen = "8/8/8/8/8/7p/7P/r7 w - - 10 20"
+        self.assertEqual(sf.get_fen("passpawn", fen, ["h2h2"]), "8/8/8/8/8/7p/7P/r7 b - - 11 20")
+
+        # A promoted piece keeps its original type
+        sf.load_variant_config("[passpromoted:minishogi]\nking = -\ncommoner = k\nextinctionValue = loss\n"
+                               "extinctionPieceTypes = k\npass = true\n")
+        fen = "4k/5/5/5/+rK3[] b - - 0 1"
+        self.assertEqual(sf.get_fen("passpromoted", fen, ["a1a1"]), "4k/5/5/5/+rK3[] w - - 1 2")
+        self.assertEqual(sf.get_fen("passpromoted", fen, ["a1a1", "b1a1"]), "4k/5/5/5/K4[R] b - - 0 2")
 
     def test_get_san(self):
         fen = "4k3/8/3R4/8/1R3R2/8/3R4/4K3 w - - 0 1"
@@ -1434,6 +1453,32 @@ class TestPyffish(unittest.TestCase):
         self._check_immediate_game_end("dobutsu", "1L1/1g1/1G1/1l1[] w - - 0 1", ["b4a4"], True, -sf.VALUE_MATE)
         self._check_immediate_game_end("dobutsu", "1L1/1g1/1G1/1l1[] w - - 0 1", ["b2b3"], True, sf.VALUE_DRAW)
         self._check_immediate_game_end("dobutsu", "1L1/1g1/1G1/1l1[] w - - 0 1", ["b4b3"], False)
+
+    def test_connection(self):
+        config = ("[{}]\nmaxRank = 5\nmaxFile = 5\nimmobile = p\npieceDrops = true\n"
+                  "startFen = 5/5/5/5/5[PPpp] w - - 0 1\n{}\n")
+        sf.load_variant_config(config.format("connectregions", "connectRegion1White = a*\nconnectRegion2White = e*\n"
+                                             "connectRegion1Black = *1\nconnectRegion2Black = *5\n"
+                                             "connectDiagonal = false"))
+        # The path between the regions can go in all directions
+        for board, color, connected in (
+            ("5/PPP2/2P2/2PPP/5", "b", True),
+            ("5/2PPP/2P2/PPP2/5", "b", True),
+            ("PPP2/P1P2/2P1P/2PPP/5", "b", True),
+            ("5/PPP2/3P1/2PPP/5", "b", False),
+            ("1p3/1p3/1ppp1/3p1/3p1", "w", True),
+            ("3p1/3p1/1ppp1/1p3/1p3", "w", True),
+            ("3p1/3p1/2p2/1p3/1p3", "w", False),
+        ):
+            self._check_immediate_game_end("connectregions", "{}[PPpp] {} - - 0 1".format(board, color), [],
+                                           connected, -sf.VALUE_MATE if connected else None)
+
+        # By default and with * all pieces count
+        sf.load_variant_config(config.format("connectdefault", "connectN = 3"))
+        sf.load_variant_config(config.format("connectall", "connectN = 3\nconnectPieceTypes = *"))
+        for variant in ("connectdefault", "connectall"):
+            self._check_immediate_game_end(variant, "5/5/5/5/PPP2[PPpp] b - - 0 1", [], True, -sf.VALUE_MATE)
+            self._check_immediate_game_end(variant, "5/5/5/5/PP3[PPpp] b - - 0 1", [], False)
 
     def _check_optional_game_end(self, variant, fen, moves, game_end, game_result=None):
         with self.subTest(variant=variant, fen=fen, game_end=game_end, game_result=game_result):
