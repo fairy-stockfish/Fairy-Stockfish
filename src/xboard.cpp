@@ -57,6 +57,9 @@ void StateMachine::go(Search::LimitsType searchLimits, bool ponder) {
     searchLimits.startTime = now();  // As early as possible!
 
     searchLimits.ponderMode = ponder;
+    // The level command gives the moves per time control, not the moves left
+    if (searchLimits.movestogo > 0)
+        searchLimits.movestogo -= int(moveList.size() / 2) % searchLimits.movestogo;
     mainEngine->verify_networks();
     Threads.start_thinking(Options, pos, states, searchLimits);
 }
