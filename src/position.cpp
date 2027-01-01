@@ -2002,7 +2002,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
         // - irreversible pawn/piece promotions
         // - irreversible pawn moves
         if (type_of(m) == PROMOTION || (type_of(m) == PIECE_PROMOTION && !piece_demotion())
-            || ((var->nMoveRuleTypes[us] & type_of(pc))
+            || (from != to && (var->nMoveRuleTypes[us] & type_of(pc))
                 && !(PseudoMoves[0][us][type_of(pc)][to] & from)))
             st->rule50 = 0;
     }
@@ -3307,9 +3307,9 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
             Bitboard newBitboard = 0;
             for (Direction d : var->connectDirections)
             {
-                newBitboard |=
-                  shift(d, current | newBitboard)
-                  & connectPieces;  // the "| newBitboard" here probably saves a few loops
+                // the "| newBitboard" here probably saves a few loops
+                Bitboard b = current | newBitboard;
+                newBitboard |= (shift(d, b) | shift(-d, b)) & connectPieces;
             }
 
             if (newBitboard & target)
