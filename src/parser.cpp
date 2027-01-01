@@ -289,7 +289,9 @@ Variant* VariantParser<DoCheck>::parse() {
 
 template<bool DoCheck>
 Variant* VariantParser<DoCheck>::parse(Variant* v) {
-    parse_attribute("maxRank", v->maxRank);
+    // Variants with an invalid number of ranks are rejected
+    if (config.count("maxRank") && !parse_attribute("maxRank", v->maxRank))
+        v->maxRank = RANK_NB;
     parse_attribute("maxFile", v->maxFile);
     // piece types
     for (PieceType pt = PAWN; pt <= KING; ++pt)
