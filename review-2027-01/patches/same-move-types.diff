@@ -1,0 +1,68 @@
+diff --git a/src/bitboard.cpp b/src/bitboard.cpp
+index bff6d16c..e180dd9c 100644
+--- a/src/bitboard.cpp
++++ b/src/bitboard.cpp
+@@ -40,6 +40,7 @@ Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
+ RiderType AttackRiderTypes[PIECE_TYPE_NB];
+ PieceSet  PinUnsafeTypes;
+ PieceSet  SniperTypes;
++PieceSet  SameMoveTypes;
+ RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+ 
+ Magic RookMagicsH[SQUARE_NB];
+@@ -252,11 +253,18 @@ void Bitboards::init_pieces() {
+ 
+     PinUnsafeTypes = NO_PIECE_SET;
+     SniperTypes    = NO_PIECE_SET;
++    SameMoveTypes  = NO_PIECE_SET;
+ 
+     for (PieceType pt = PAWN; pt <= KING; ++pt)
+     {
+         const PieceInfo* pi = pieceMap.find(pt)->second;
+ 
++        // Pieces that capture as they move and have no initial moves
++        if (pi->steps[0][0] == pi->steps[0][1] && pi->slider[0][0] == pi->slider[0][1]
++            && pi->hopper[0][0] == pi->hopper[0][1] && pi->steps[1][0].empty()
++            && pi->slider[1][0].empty() && pi->hopper[1][0].empty())
++            SameMoveTypes |= pt;
++
+         // Detect rider types
+         for (auto modality : {MODALITY_QUIET, MODALITY_CAPTURE})
+         {
+diff --git a/src/bitboard.h b/src/bitboard.h
+index 048633ff..3d8281cc 100644
+--- a/src/bitboard.h
++++ b/src/bitboard.h
+@@ -114,6 +114,7 @@ extern Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
+ extern RiderType AttackRiderTypes[PIECE_TYPE_NB];
+ extern PieceSet  PinUnsafeTypes;
+ extern PieceSet  SniperTypes;
++extern PieceSet  SameMoveTypes;
+ extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+ 
+ #ifdef LARGEBOARDS
+diff --git a/src/movegen.cpp b/src/movegen.cpp
+index b6a06978..c210506a 100644
+--- a/src/movegen.cpp
++++ b/src/movegen.cpp
+@@ -289,7 +289,7 @@ void generate_moves(const Position& pos, MoveBuffer& moveList, PieceType Pt, Bit
+         Square from = pop_lsb(bb);
+ 
+         Bitboard  attacks        = pos.attacks_from(Us, Pt, from);
+-        Bitboard  quiets         = pos.moves_from(Us, Pt, from);
++        Bitboard  quiets         = SameMoveTypes & Pt ? attacks : pos.moves_from(Us, Pt, from);
+         Bitboard  b              = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()));
+         Bitboard  b1             = b & target;
+         Bitboard  promotion_zone = pos.promotion_zone(Us);
+@@ -447,8 +447,9 @@ void generate_all(const Position& pos, MoveBuffer& moveList) {
+     // King moves
+     if (pos.count<KING>(Us))
+     {
+-        Bitboard b = ((pos.attacks_from(Us, KING, ksq) & pos.pieces())
+-                      | (pos.moves_from(Us, KING, ksq) & ~pos.pieces()))
++        Bitboard attacks = pos.attacks_from(Us, KING, ksq);
++        Bitboard quiets = SameMoveTypes & pos.king_type() ? attacks : pos.moves_from(Us, KING, ksq);
++        Bitboard b      = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()))
+                    & (Type == EVASIONS ? ~pos.pieces(Us) : target);
+         while (b)
+             make_move_and_gating<NORMAL>(pos, moveList, Us, ksq, pop_lsb(b));

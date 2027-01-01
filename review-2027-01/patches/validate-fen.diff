@@ -1,0 +1,103 @@
+diff --git a/src/apiutil.h b/src/apiutil.h
+index 2497fb6d..40bf74cc 100644
+--- a/src/apiutil.h
++++ b/src/apiutil.h
+@@ -565,14 +565,13 @@ class CharBoard {
+     }
+     /// Returns all square positions for a given piece
+     std::vector<CharSquare>
+-    get_squares_for_pieces(Color color, PieceSet ps, const std::string& pieceChars) const {
++    get_squares_for_pieces(Color color, PieceSet ps, const std::string& pieceChars, int r) const {
+         std::vector<CharSquare> squares;
+         size_t                  pcIdx;
+-        for (int r = 0; r < nbRanks; ++r)
+-            for (int c = 0; c < nbFiles; ++c)
+-                if ((pcIdx = pieceChars.find(get_piece(r, c))) != std::string::npos
+-                    && (ps & type_of(Piece(pcIdx))) && color_of(Piece(pcIdx)) == color)
+-                    squares.emplace_back(CharSquare(r, c));
++        for (int c = 0; c < nbFiles; ++c)
++            if ((pcIdx = pieceChars.find(get_piece(r, c))) != std::string::npos
++                && (ps & type_of(Piece(pcIdx))) && color_of(Piece(pcIdx)) == color)
++                squares.emplace_back(CharSquare(r, c));
+         return squares;
+     }
+     friend std::ostream& operator<<(std::ostream& os, const CharBoard& board);
+@@ -639,12 +638,7 @@ inline Validation check_promoted_pieces(const std::string& firstFenPart, const V
+                     continue;  // Character validation will catch this
+             }
+ 
+-            // Ensure idx is within valid range for piece types
+-            if (idx >= PIECE_TYPE_NB)
+-                continue;
+-
+-            // Get the piece type directly from the index
+-            PieceType pt = PieceType(idx);
++            PieceType pt = type_of(Piece(idx));
+ 
+             // Check if this piece type has a promoted form
+             if (pt != NO_PIECE_TYPE && pt < PIECE_TYPE_NB
+@@ -720,6 +714,13 @@ inline Validation fill_char_board(CharBoard&         board,
+         prevChar = c;
+     }
+ 
++    if (rankIdx < board.get_nb_ranks() && fileIdx != board.get_nb_files())
++    {
++        std::cerr << "curRankWidth != nbFiles: " << fileIdx << " != " << board.get_nb_files()
++                  << std::endl;
++        return NOK;
++    }
++
+     if (v->pieceDrops)
+     {  // pockets can either be defined by [] or /
+         if (rankIdx + 1 != board.get_nb_ranks() && rankIdx != board.get_nb_ranks())
+@@ -1013,27 +1014,19 @@ inline Validation check_number_of_kings(const std::string& fenBoard,
+ 
+ 
+ inline Validation check_en_passant_square(const std::string& enPassantInfo) {
+-    if (enPassantInfo.size() != 1 || enPassantInfo[0] != '-')
++    if (enPassantInfo == "-")
++        return OK;
++    // There can be several squares, e.g., after a triple step
++    for (size_t i = 0; i < enPassantInfo.size();)
+     {
+-        if (enPassantInfo.size() != 2)
+-        {
+-            std::cerr << "Invalid en-passant square '" << enPassantInfo
+-                      << "'. Expects 2 characters. Actual: " << enPassantInfo.size()
+-                      << " character(s)." << std::endl;
+-            return NOK;
+-        }
+-        if (!isalpha(enPassantInfo[0]))
+-        {
+-            std::cerr << "Invalid en-passant square '" << enPassantInfo
+-                      << "'. Expects 1st character to be a letter." << std::endl;
+-            return NOK;
+-        }
+-        if (!isdigit(enPassantInfo[1]))
++        const bool validFile = isalpha(enPassantInfo[i++]);
++        if (!validFile || i == enPassantInfo.size() || !isdigit(enPassantInfo[i]))
+         {
+-            std::cerr << "Invalid en-passant square '" << enPassantInfo
+-                      << "'. Expects 2nd character to be a digit." << std::endl;
++            std::cerr << "Invalid en-passant square '" << enPassantInfo << "'." << std::endl;
+             return NOK;
+         }
++        while (i < enPassantInfo.size() && isdigit(enPassantInfo[i]))
++            ++i;
+     }
+     return OK;
+ }
+@@ -1235,9 +1228,11 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
+                   v->pieceToChar[make_piece(BLACK, v->castlingKingPiece[BLACK])]);
+                 std::array<std::vector<CharSquare>, 2> rookPositionsStart;
+                 rookPositionsStart[WHITE] = startBoard.get_squares_for_pieces(
+-                  WHITE, v->castlingRookPieces[WHITE], v->pieceToChar);
++                  WHITE, v->castlingRookPieces[WHITE], v->pieceToChar,
++                  relative_rank(WHITE, v->castlingRank, v->maxRank));
+                 rookPositionsStart[BLACK] = startBoard.get_squares_for_pieces(
+-                  BLACK, v->castlingRookPieces[BLACK], v->pieceToChar);
++                  BLACK, v->castlingRookPieces[BLACK], v->pieceToChar,
++                  relative_rank(BLACK, v->castlingRank, v->maxRank));
+ 
+                 if (check_standard_castling(castlingInfoSplitted, board, kingPositions,
+                                             kingPositionsStart, rookPositionsStart, v)

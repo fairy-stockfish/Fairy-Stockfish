@@ -1,0 +1,244 @@
+diff --git a/src/endgame.cpp b/src/endgame.cpp
+index 30e00ab3..afde846b 100644
+--- a/src/endgame.cpp
++++ b/src/endgame.cpp
+@@ -150,7 +150,7 @@ Value Endgame<KXK>::operator()(const Position& pos) const {
+     Value result = pos.non_pawn_material(strongSide) + pos.count<PAWN>(strongSide) * PawnValueEg
+                  + push_to_edge(weakKing, pos) + push_close(strongKing, weakKing);
+ 
+-    if (pos.count<QUEEN>(strongSide) || pos.count<ROOK>(strongSide)
++    if (pos.major_pieces(strongSide) || pos.count<ROOK>(strongSide)
+         || (pos.count<BISHOP>(strongSide) && pos.count<KNIGHT>(strongSide))
+         || ((pos.pieces(strongSide, BISHOP) & ~DarkSquares)
+             && (pos.pieces(strongSide, BISHOP) & DarkSquares))
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index c38e15e5..da616ddf 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -143,6 +143,9 @@ constexpr Score BishopPawns[int(FILE_NB) / 2] = {S(3, 8), S(3, 9), S(2, 7), S(3,
+ // KingProtector[knight/bishop] contains penalty for each distance unit to own king
+ constexpr Score KingProtector[] = {S(9, 9), S(7, 9)};
+ 
++// Highest mobility covered by MobilityBonus, larger boards allow more
++constexpr int MaxMobilityIndex[] = {8, 13, 14, 27};
++
+ // Outpost[knight/bishop] contains bonuses for each knight or bishop occupying a
+ // pawn protected square on rank 4 to 6 which is also safe from a pawn attack.
+ constexpr Score Outpost[] = {S(54, 34), S(31, 25)};
+@@ -381,11 +384,13 @@ Score Evaluation<T>::pieces(PieceType Pt) {
+ 
+     constexpr Color                      Them = ~Us;
+     [[maybe_unused]] constexpr Direction Down = -pawn_push(Us);
+-    [[maybe_unused]] constexpr Bitboard  OutpostRanks =
+-      (Us == WHITE ? Rank4BB | Rank5BB | Rank6BB : Rank5BB | Rank4BB | Rank3BB);
+-    Bitboard b1 = pos.pieces(Us, Pt);
+-    Bitboard b, bb;
+-    Score    score = SCORE_ZERO;
++    constexpr Direction                  Up   = pawn_push(Us);
++    const Bitboard                       r4 =
++      shift<Up>(shift<Up + Up>(rank_bb(relative_rank(Us, RANK_1, pos.max_rank()))));
++    const Bitboard OutpostRanks = r4 | shift<Up>(r4) | shift<Up + Up>(r4);
++    Bitboard       b1           = pos.pieces(Us, Pt);
++    Bitboard       b, bb;
++    Score          score = SCORE_ZERO;
+ 
+     attackedBy[Us][Pt] = 0;
+ 
+@@ -427,7 +432,7 @@ Score Evaluation<T>::pieces(PieceType Pt) {
+ 
+         int mob = popcount(b & mobilityArea[Us]);
+         if (Pt <= QUEEN)
+-            mobility[Us] += MobilityBonus[Pt - 2][mob];
++            mobility[Us] += MobilityBonus[Pt - 2][std::min(mob, MaxMobilityIndex[Pt - 2])];
+         else
+             mobility[Us] += MaxMobility * (mob - 2) / (8 + mob);
+ 
+@@ -628,7 +633,8 @@ Score Evaluation<T>::king() const {
+                                   pos.max_rank());
+     Bitboard Camp = pos.board_bb() & ~forward_ranks_bb(Us, r);
+ 
+-    if (!pos.count<KING>(Us) || !pos.checking_permitted() || pos.checkmate_value() != -VALUE_MATE)
++    if (!pos.count<KING>(Us) || !pos.checking_permitted()
++        || pos.variant()->checkmateValue != -VALUE_MATE)
+         return SCORE_ZERO;
+ 
+     Bitboard     weak, b1, b2, b3, safe, unsafeChecks = 0;
+@@ -804,9 +810,9 @@ template<Tracing T>
+ template<Color Us>
+ Score Evaluation<T>::threats() const {
+ 
+-    constexpr Color     Them     = ~Us;
+-    constexpr Direction Up       = pawn_push(Us);
+-    constexpr Bitboard  TRank3BB = (Us == WHITE ? Rank3BB : Rank6BB);
++    constexpr Color     Them = ~Us;
++    constexpr Direction Up   = pawn_push(Us);
++    const Bitboard TRank3BB  = shift<Up + Up>(rank_bb(relative_rank(Us, RANK_1, pos.max_rank())));
+ 
+     Bitboard b, weak, defended, nonPawnEnemies, stronglyProtected, safe;
+     Score    score = SCORE_ZERO;
+@@ -1124,10 +1130,11 @@ Score Evaluation<T>::space() const {
+     if (pos.non_pawn_material() < SpaceThreshold && !pawnsOnly && pos.double_step_region(Us))
+         return SCORE_ZERO;
+ 
+-    constexpr Color     Them      = ~Us;
+-    constexpr Direction Down      = -pawn_push(Us);
+-    constexpr Bitboard  SpaceMask = Us == WHITE ? CenterFiles & (Rank2BB | Rank3BB | Rank4BB)
+-                                                : CenterFiles & (Rank7BB | Rank6BB | Rank5BB);
++    constexpr Color     Them  = ~Us;
++    constexpr Direction Down  = -pawn_push(Us);
++    const Bitboard      rank2 = shift<-Down>(rank_bb(relative_rank(Us, RANK_1, pos.max_rank())));
++    const Bitboard      SpaceMask =
++      CenterFiles & (rank2 | shift<-Down>(rank2) | shift<-Down - Down>(rank2));
+ 
+     // Find the available squares for our pieces inside the area defined by SpaceMask
+     Bitboard safe = SpaceMask & ~pos.pieces(Us, PAWN) & ~attackedBy[Them][PAWN];
+@@ -1308,7 +1315,8 @@ Score Evaluation<T>::variant() const {
+                 for (int j = 0; j < pos.connect_n(); j++)
+                     if (connectPiecesUs & (s - j * d))
+                         c++;
+-                score += make_score(200, 200) * c / (pos.connect_n() - c) / (pos.connect_n() - c);
++                score += make_score(200, 200) * c / (pos.connect_n() - c) / (pos.connect_n() - c)
++                       * (pos.variant()->connectValue / VALUE_MATE);
+             }
+         }
+     }
+@@ -1727,7 +1735,7 @@ Value Eval::evaluate(const NNUE::Network&     network,
+     // Damp down the evaluation linearly when shuffling
+     if (pos.n_move_rule())
+     {
+-        v = v * (2 * pos.n_move_rule() - pos.rule50_count()) / (2 * pos.n_move_rule());
++        v = v * std::max(2 * pos.n_move_rule() - pos.rule50_count(), 1) / (2 * pos.n_move_rule());
+         if (pos.material_counting())
+             v += pos.material_counting_result()
+                / (10 * std::max(2 * pos.n_move_rule() - pos.rule50_count(), 1));
+diff --git a/src/movegen.cpp b/src/movegen.cpp
+index b6a06978..146cc885 100644
+--- a/src/movegen.cpp
++++ b/src/movegen.cpp
+@@ -48,7 +48,7 @@ void make_move_and_gating(const Position& pos,
+             Square kto =
+               make_square(to > from ? pos.castling_kingside_file() : pos.castling_queenside_file(),
+                           pos.castling_rank(us));
+-            Direction step = kto > from ? EAST : WEST;
++            Direction step = to > from ? EAST : WEST;
+             Square    rto  = kto - step;
+             b ^= square_bb(to) ^ kto ^ rto;
+         }
+diff --git a/src/pawns.cpp b/src/pawns.cpp
+index 8fc68528..25e08e11 100644
+--- a/src/pawns.cpp
++++ b/src/pawns.cpp
+@@ -141,7 +141,7 @@ Score evaluate(const Position& pos, Pawns::Entry* e) {
+         // A pawn is backward when it is behind all pawns of the same color on
+         // the adjacent files and cannot safely advance.
+         backward =
+-          is_ok(s + Up) && !(neighbours & forward_ranks_bb(Them, s + Up)) && (stoppers & blocked);
++          is_ok(s + Up) && !(neighbours & forward_ranks_bb(Them, s + Up)) && (leverPush | blocked);
+ 
+         // Compute additional span if pawn is not backward nor blocked
+         if (!backward && !blocked)
+diff --git a/src/position.cpp b/src/position.cpp
+index dba555ae..fd8bc0d8 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -2009,7 +2009,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
+         // Remove castling rights from opponent on the same side if oppositeCastling
+         if ((var->oppositeCastling) && (type_of(m) == CASTLING))
+         {
+-            bool kingSide = to > from;
++            bool kingSide = to_sq(m) > from;
+             st->castlingRights &= ~(~us & (kingSide ? KING_SIDE : QUEEN_SIDE));
+         }
+         k ^= Zobrist::castling[st->castlingRights];
+@@ -2406,7 +2406,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
+ 
+     // Add gated wall square
+     // if wallOrMove, only actually place the wall if they gave up their move
+-    if (walling() && (!var->wallOrMove || (from == to)))
++    if (walling() && (!var->wallOrMove || (from == to_sq(m))))
+     {
+         // Reset wall squares for duck walling
+         if (walling_rule() == DUCK)
+@@ -2597,7 +2597,8 @@ void Position::undo_move(Move m) {
+                   !drop_loop() && st->capturedpromoted
+                     ? (st->unpromotedCapturedPiece
+                          ? ~st->unpromotedCapturedPiece
+-                         : make_piece(~color_of(st->capturedPiece), main_promotion_pawn_type(us)))
++                         : make_piece(~color_of(st->capturedPiece),
++                                      main_promotion_pawn_type(color_of(st->capturedPiece))))
+                     : ~st->capturedPiece);
+         }
+     }
+@@ -3579,7 +3580,7 @@ bool Position::upcoming_repetition(int ply) const {
+ 
+     int end = captures_to_hand() ? st->pliesFromNull : std::min(st->rule50, st->pliesFromNull);
+ 
+-    if (end < 3 || var->nFoldValue != VALUE_DRAW || var->perpetualCheckIllegal
++    if (end < 3 || !n_fold_rule() || var->nFoldValue != VALUE_DRAW || var->perpetualCheckIllegal
+         || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK)
+         return false;
+ 
+@@ -3603,6 +3604,11 @@ bool Position::upcoming_repetition(int ply) const {
+ 
+             if (!((between_bb(s1, s2) ^ s2) & pieces()))
+             {
++                if (empty(s1))
++                    move = make_move(s2, s1);
++                if (!legal(move) || (check_counting() && gives_check(move)))
++                    continue;
++
+                 if (ply > i)
+                     return true;
+ 
+diff --git a/src/position.h b/src/position.h
+index b026dc88..d78bc0b3 100644
+--- a/src/position.h
++++ b/src/position.h
+@@ -1382,7 +1382,9 @@ inline Key Position::key() const {
+ 
+ template<bool AfterMove>
+ inline Key Position::adjust_key50(Key k) const {
+-    return st->rule50 < 14 - AfterMove ? k : k ^ make_key((st->rule50 - (14 - AfterMove)) / 8);
++    return st->rule50 < 14 - AfterMove || !n_move_rule()
++           ? k
++           : k ^ make_key((st->rule50 - (14 - AfterMove)) / 8);
+ }
+ 
+ inline Key Position::pawn_key() const { return st->pawnKey; }
+diff --git a/src/variant.cpp b/src/variant.cpp
+index ab9c7ecf..d5806497 100644
+--- a/src/variant.cpp
++++ b/src/variant.cpp
+@@ -1048,7 +1048,7 @@ Variant* almost_variant() {
+ // One queen is replaced by a chancellor
+ // https://en.wikipedia.org/wiki/Almost_chess#Sort_of_almost_chess
+ Variant* sortofalmost_variant() {
+-    Variant* v          = chess_variant();
++    Variant* v          = chess_variant()->init();
+     v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
+     v->add_piece(CHANCELLOR, 'c');
+     v->startFen                   = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBCKBNR w KQkq - 0 1";
+@@ -2223,7 +2223,8 @@ void VariantMap::parse_istream(std::istream& file) {
+                 if (DoCheck && !input.empty() && input.find('=') == std::string::npos)
+                     std::cerr << "Invalid syntax: '" << input << "'." << std::endl;
+                 if (std::getline(std::getline(ss, key, '=') >> std::ws, value) && !key.empty())
+-                    attribs[key.erase(key.find_last_not_of(" ") + 1)] = value;
++                    attribs[key.erase(key.find_last_not_of(" \t") + 1)] =
++                      value.erase(value.find_last_not_of(" \t") + 1);
+             }
+         }
+ 
+diff --git a/src/xboard.cpp b/src/xboard.cpp
+index e1840077..257ed920 100644
+--- a/src/xboard.cpp
++++ b/src/xboard.cpp
+@@ -57,6 +57,9 @@ void StateMachine::go(Search::LimitsType searchLimits, bool ponder) {
+     searchLimits.startTime = now();  // As early as possible!
+ 
+     searchLimits.ponderMode = ponder;
++    // The level command gives the moves per time control, not the moves left
++    if (searchLimits.movestogo > 0)
++        searchLimits.movestogo -= int(moveList.size() / 2) % searchLimits.movestogo;
+     mainEngine->verify_networks();
+     Threads.start_thinking(Options, pos, states, searchLimits);
+ }

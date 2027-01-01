@@ -1,0 +1,50 @@
+diff --git a/src/position.cpp b/src/position.cpp
+index dba555ae..5c794548 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -3575,11 +3575,9 @@ bool Position::is_repetition(int ply) const { return st->repetition && st->repet
+ 
+ bool Position::upcoming_repetition(int ply) const {
+ 
+-    int j;
+-
+     int end = captures_to_hand() ? st->pliesFromNull : std::min(st->rule50, st->pliesFromNull);
+ 
+-    if (end < 3 || var->nFoldValue != VALUE_DRAW || var->perpetualCheckIllegal
++    if (end < 3 || !n_fold_rule() || var->nFoldValue != VALUE_DRAW || var->perpetualCheckIllegal
+         || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK)
+         return false;
+ 
+@@ -3594,21 +3592,19 @@ bool Position::upcoming_repetition(int ply) const {
+         if (other != 0)
+             continue;
+ 
+-        Key moveKey = originalKey ^ keys[-i];
+-        if ((j = H1(moveKey), cuckoo[j] == moveKey) || (j = H2(moveKey), cuckoo[j] == moveKey))
++        // Only one of our pieces is on a different square. Look for a move that brings it back.
++        Key moveKey = originalKey ^ keys[-i] ^ Zobrist::side;
++        for (Bitboard b = pieces(sideToMove) & ~pieces(PAWN); b;)
+         {
+-            Move   move = cuckooMove[j];
+-            Square s1   = move.from_sq();
+-            Square s2   = move.to_sq();
+-
+-            if (!((between_bb(s1, s2) ^ s2) & pieces()))
++            Square from = pop_lsb(b);
++            Piece  pc   = piece_on(from);
++            Key    k    = moveKey ^ Zobrist::psq[pc][from];
++            for (Bitboard b2 = moves_from(sideToMove, type_of(pc), from) & ~pieces(); b2;)
+             {
+-                if (ply > i)
+-                    return true;
+-
+-                // For nodes before or at the root, check that the move is a
+-                // repetition rather than a move to the current position.
+-                if (previous_state(i)->repetition)
++                Square to = pop_lsb(b2);
++                if (Zobrist::psq[pc][to] == k && legal(make_move(from, to))
++                    && !(check_counting() && gives_check(make_move(from, to)))
++                    && (ply > i || previous_state(i)->repetition))
+                     return true;
+             }
+         }

@@ -1,0 +1,82 @@
+diff --git a/src/engine.cpp b/src/engine.cpp
+index 021e8a74..676df700 100644
+--- a/src/engine.cpp
++++ b/src/engine.cpp
+@@ -212,7 +212,7 @@ void Engine::verify_networks() const {
+     };
+ 
+     if (Eval::useNNUE)
+-        networks->verify(std::string(options["EvalFile"]), print);
++        networks->verify(evalFile, variants.find(options["UCI_Variant"])->second, print);
+     else
+         print("classical evaluation enabled");
+ }
+@@ -244,10 +244,19 @@ void Engine::load_networks() {
+     {
+         std::string basename  = eval_file.substr(eval_file.find_last_of("\\/") + 1);
+         std::string nnueAlias = variants.find(variant)->second->nnueAlias;
+-        if (basename.rfind(variant, 0) != std::string::npos
+-            || (!nnueAlias.empty() && basename.rfind(nnueAlias, 0) != std::string::npos))
++
++        // The file belongs to the variant with the longest name it starts with
++        auto matches = [&](const std::string& name) {
++            return !name.empty() && basename.rfind(name, 0) == 0
++                && std::none_of(variants.begin(), variants.end(), [&](const auto& v) {
++                       return v.first.size() > name.size() && v.first != variant
++                           && v.first.rfind(name, 0) == 0 && basename.rfind(v.first, 0) == 0;
++                   });
++        };
++        if (matches(variant) || matches(nnueAlias))
+         {
+             Eval::useNNUE = true;
++            evalFile      = eval_file;
+             break;
+         }
+     }
+diff --git a/src/engine.h b/src/engine.h
+index a3e463b9..c2c3cadf 100644
+--- a/src/engine.h
++++ b/src/engine.h
+@@ -130,6 +130,7 @@ class Engine {
+     std::map<NumaIndex, SharedHistories> sharedHistories;
+ 
+     LazyNumaReplicated<Eval::NNUE::Network> networks;
++    std::string                             evalFile;  // selected for the current variant
+ 
+     Search::SearchManager::UpdateContext  updateContext;
+     std::function<void(std::string_view)> onVerifyNetworks;
+diff --git a/src/nnue/network.cpp b/src/nnue/network.cpp
+index 8dc7615a..8572ba52 100644
+--- a/src/nnue/network.cpp
++++ b/src/nnue/network.cpp
+@@ -358,12 +358,10 @@ void Network::clear(AccumulatorCaches& cache) const {
+         impl->clear(cache);
+ }
+ 
+-void Network::verify(std::string                                  evalfilePath,
++void Network::verify(const std::string&                           evalfilePath,
++                     const Variant*                               v,
+                      const std::function<void(std::string_view)>& f) const {
+-    if (evalfilePath.empty())
+-        evalfilePath = evalFile.defaultName;
+-
+-    if (evalfilePath.find(evalFile.current) == std::string::npos)
++    if (evalFile.current != evalfilePath || var != v)
+     {
+         if (f)
+         {
+diff --git a/src/nnue/network.h b/src/nnue/network.h
+index e7d6bcc3..6a27cb71 100644
+--- a/src/nnue/network.h
++++ b/src/nnue/network.h
+@@ -143,7 +143,9 @@ class Network {
+         return impl->evaluate(pos, accumulatorStack, cache);
+     }
+ 
+-    void verify(std::string evalfilePath, const std::function<void(std::string_view)>&) const;
++    void          verify(const std::string& evalfilePath,
++                         const Variant*     v,
++                         const std::function<void(std::string_view)>&) const;
+     NnueEvalTrace trace_evaluate(const Position&    pos,
+                                  AccumulatorStack&  accumulatorStack,
+                                  AccumulatorCaches& cache) const {
