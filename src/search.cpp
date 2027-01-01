@@ -341,8 +341,8 @@ void Search::Worker::start_searching() {
     {
         Color us       = rootPos.side_to_move();
         Move  bestMove = bestThread->rootMoves[0].pv[0];
-        // Wait for virtual drop to become real
-        if (rootPos.two_boards() && rootPos.virtual_drop(bestMove))
+        // Wait for virtual drop to become real if a move is to be played
+        if (!main_manager()->ponder && rootPos.two_boards() && rootPos.virtual_drop(bestMove))
         {
             Partner.ptell("fast");
             while (!threads.abort && !Partner.partnerDead && !Partner.fast

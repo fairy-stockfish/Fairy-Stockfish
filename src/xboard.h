@@ -61,7 +61,7 @@ class StateMachine {
     void              undo_move();
     std::string       highlight(std::string square);
     void              process_command(std::string token, std::istringstream& is);
-    bool              moveAfterSearch;
+    std::atomic<bool> moveAfterSearch;  // The search is for our move, so not when pondering
     std::atomic<Move> ponderMove;
     std::atomic<int>  ponderThreads{0};  // Running threads of start_pending_ponder()
 

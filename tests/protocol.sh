@@ -295,7 +295,52 @@ cat << EOF > xboardponder.exp
    expect eof
 EOF
 
-for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp xboardponder.exp
+cat << EOF > xboardbughouse.exp
+   spawn ./stockfish
+   send "xboard\\n"
+   send "protover 2\\n"
+   expect "feature done=1"
+   send "variant bughouse\\n"
+   send "level 0 60 0\\n"
+   send "sd 6\\n"
+   send "hard\\n"
+   # Requests of the partner do not affect a ponder search
+   send "go\\n"
+   expect -re {Hint: (\\w+)\\r}
+   set hint \$expect_out(1,string)
+   send "ptell move h2h3\\n"
+   expect "sorry, not possible"
+   send "ptell go\\n"
+   send "ptell move\\n"
+   send "ping 1\\n"
+   expect "pong 1"
+   send "usermove \$hint\\n"
+   expect -re "\\nmove "
+   # A ponder search does not wait for a piece from the partner
+   send "ptell otim 1000\\n"
+   send "setboard 7k/8/5P2/8/8/6PP/5nPR/6BK\\[\\] w - - 0 1\\n"
+   send "go\\n"
+   expect "Hint: h8g8"
+   expect -re "\\n6 "
+   send "usermove h8h7\\n"
+   send "ping 2\\n"
+   expect "pong 2"
+   send "force\\n"
+   send "ping 3\\n"
+   expect "pong 3"
+   # The partner can end fast play with x, so that we wait for a piece
+   send "ptell fast\\n"
+   send "ptell x\\n"
+   send "setboard 8/7k/5P2/8/8/6PP/5BPR/7K\\[\\] w - - 0 1\\n"
+   send "go\\n"
+   expect "tellics ptell fast"
+   send "holding \\[Q\\] \\[\\]\\n"
+   expect -re "\\nmove Q@g7"
+   send "quit\\n"
+   expect eof
+EOF
+
+for exp in uci.exp ucicastling.exp uciepkeys.exp ucigatekeys.exp ucci.exp usi.exp ucicyclone.exp ucicyclone2.exp xboard.exp xboardponder.exp xboardbughouse.exp
 do
   echo "Testing $exp"
   timeout 5 expect $exp > /dev/null
