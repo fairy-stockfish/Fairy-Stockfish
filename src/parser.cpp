@@ -39,9 +39,10 @@ template<>
 bool set(const std::string& value, Rank& target) {
     std::stringstream ss(value);
     int               i;
-    ss >> i;
+    if (!(ss >> i) || i < 1 || i > RANK_MAX + 1)
+        return false;
     target = Rank(i - 1);
-    return !ss.fail() && target >= RANK_1 && target <= RANK_MAX;
+    return true;
 }
 
 template<>
@@ -162,18 +163,18 @@ bool set(const std::string& value, Bitboard& target) {
         }
         else if (symbol[0] == '*')
         {
-            int rank = std::stoi(symbol.substr(1));
-            if (Rank(rank - 1) > RANK_MAX)
+            Rank rank;
+            if (!set(symbol.substr(1), rank))
                 return false;
-            target |= rank_bb(Rank(rank - 1));
+            target |= rank_bb(rank);
         }
         else if (isalpha(symbol[0]) && symbol.length() > 1)
         {
             char file = tolower(symbol[0]);
-            int  rank = std::stoi(symbol.substr(1));
-            if (Rank(rank - 1) > RANK_MAX || File(file - 'a') > FILE_MAX)
+            Rank rank;
+            if (!set(symbol.substr(1), rank) || File(file - 'a') > FILE_MAX)
                 return false;
-            target |= square_bb(make_square(File(file - 'a'), Rank(rank - 1)));
+            target |= square_bb(make_square(File(file - 'a'), rank));
         }
         else
         {
@@ -288,7 +289,9 @@ Variant* VariantParser<DoCheck>::parse() {
 
 template<bool DoCheck>
 Variant* VariantParser<DoCheck>::parse(Variant* v) {
-    parse_attribute("maxRank", v->maxRank);
+    // Variants with an invalid number of ranks are rejected
+    if (config.count("maxRank") && !parse_attribute("maxRank", v->maxRank))
+        v->maxRank = RANK_NB;
     parse_attribute("maxFile", v->maxFile);
     // piece types
     for (PieceType pt = PAWN; pt <= KING; ++pt)
@@ -375,15 +378,17 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
 
     // Parse deprecate values for backwards compatibility
     Rank promotionRank = RANK_8;
-    if (parse_attribute<false>("promotionRank", promotionRank))
+    if (parse_attribute<false>("promotionRank", promotionRank) && promotionRank <= v->maxRank)
     {
         for (Color c : {WHITE, BLACK})
             v->promotionRegion[c] = zone_bb(c, promotionRank, v->maxRank);
     }
-    Rank doubleStepRank    = RANK_2;
-    Rank doubleStepRankMin = RANK_2;
-    if (parse_attribute<false>("doubleStepRank", doubleStepRank)
-        || parse_attribute<false>("doubleStepRankMin", doubleStepRankMin))
+    Rank doubleStepRank       = RANK_2;
+    Rank doubleStepRankMin    = RANK_2;
+    bool doubleStepRankSet    = parse_attribute<false>("doubleStepRank", doubleStepRank);
+    bool doubleStepRankMinSet = parse_attribute<false>("doubleStepRankMin", doubleStepRankMin);
+    if ((doubleStepRankSet || doubleStepRankMinSet)
+        && std::max(doubleStepRank, doubleStepRankMin) <= v->maxRank)
     {
         for (Color c : {WHITE, BLACK})
             v->doubleStepRegion[c] =

@@ -178,6 +178,9 @@ cannon = c
 soldier = s
 pawnTypes = ps
 
+[toomanyranks:chess]
+maxRank = 11
+
 [repetitionloss:chess]
 nFoldValue = loss
 
@@ -425,6 +428,8 @@ class TestPyffish(unittest.TestCase):
     def test_variants_loaded(self):
         variants = sf.variants()
         self.assertTrue("shogun" in variants)
+        # variants with an unsupported board size are rejected
+        self.assertNotIn("toomanyranks", variants)
 
     def test_set_option(self):
         result = sf.set_option("UCI_Variant", "capablanca")
