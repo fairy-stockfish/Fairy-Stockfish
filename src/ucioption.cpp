@@ -114,7 +114,7 @@ static void on_variant_path(const Option& o) {
     std::string       path;
 
     while (std::getline(ss, path, SepChar))
-        load_variants(path, true);
+        load_variants(read_config(path));
 
     Options["UCI_Variant"].set_combo(all_variants());
 }

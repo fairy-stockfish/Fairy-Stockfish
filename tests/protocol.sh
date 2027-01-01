@@ -29,7 +29,8 @@ cat << EOF > uci.exp
 EOF
 
 cat << EOF > ucicastling.exp
-   spawn ./stockfish load variants.ini
+   # A configuration can be read from a pipe
+   spawn bash -c "./stockfish load <(cat variants.ini)"
    send "uci\\n"
    expect "uciok"
    send "setoption name UCI_Variant value diana\\n"

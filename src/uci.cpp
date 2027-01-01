@@ -510,10 +510,10 @@ static void load(istringstream& is, bool check = false) {
         while (std::getline(cin, line) && line != token)
             ss << line << std::endl;
         if (check)
-            check_variants(ss.str(), false);
+            check_variants(ss.str());
         else
         {
-            load_variants(ss.str(), false);
+            load_variants(ss.str());
             Options["UCI_Variant"].set_combo(all_variants());
         }
     }
@@ -524,7 +524,7 @@ static void load(istringstream& is, bool check = false) {
         if (end != std::string::npos)
         {
             if (check)
-                check_variants(token.erase(end + 1), true);
+                check_variants(read_config(token.erase(end + 1)));
             else
                 Options["VariantPath"] = token.erase(end + 1);
         }

@@ -63,9 +63,9 @@ struct Build {
     // The larger one of the number of files and ranks, 0 if the variant is unknown
     int (*board_size)(const std::string& variant);
     std::vector<std::string> (*variants)();
-    // Reads a variant configuration or the file with the given path
-    void (*load_variants)(const std::string& config, bool isPath);
-    void (*check_variants)(const std::string& config, bool isPath);
+    // Reads the content of a variant configuration
+    void (*load_variants)(const std::string& config);
+    void (*check_variants)(const std::string& config);
 };
 
 // The function main of a build returns its interface if it is called with this
@@ -113,13 +113,17 @@ bool switch_build_for(const std::string& variant);
 int board_size(const std::string& variant);
 
 // Functions for the variants of this build
-void load_own_variants(const std::string& config, bool isPath);
-void check_own_variants(const std::string& config, bool isPath);
+void load_own_variants(const std::string& config);
+void check_own_variants(const std::string& config);
 
 // Functions for the variants of both builds
 std::vector<std::string> all_variants();
-void                     load_variants(const std::string& config, bool isPath);
-void                     check_variants(const std::string& config, bool isPath);
+void                     load_variants(const std::string& config);
+void                     check_variants(const std::string& config);
+
+// Returns the content of a configuration file. Pipes can only be read once,
+// so the builds share the content instead of the path.
+std::string read_config(const std::string& path);
 
 }  // namespace Stockfish
 

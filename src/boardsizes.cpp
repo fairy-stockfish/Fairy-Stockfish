@@ -19,6 +19,7 @@
 #include "boardsizes.h"
 
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 
@@ -55,42 +56,48 @@ std::vector<std::string> all_variants() {
 }
 
 template<bool DoCheck>
-static void parse(const std::string& config, bool isPath) {
+static void parse(const std::string& config) {
     // The messages about invalid configurations are left to the largeboards build
     const bool silent = otherBuild && !IsLargeBoards;
     if (silent)
         std::cerr.setstate(std::ios_base::failbit);
 
-    if (isPath)
-        variants.parse<DoCheck>(config);
-    else
-    {
-        std::stringstream ss(config);
-        variants.parse_istream<DoCheck>(ss);
-    }
+    std::istringstream ss(config);
+    variants.parse_istream<DoCheck>(ss);
 
     if (silent)
         std::cerr.clear();
 }
 
-void load_own_variants(const std::string& config, bool isPath) {
-    parse<false>(config, isPath);
+void load_own_variants(const std::string& config) {
+    parse<false>(config);
     UCI::reset_variant_cache();
 }
 
-void check_own_variants(const std::string& config, bool isPath) { parse<true>(config, isPath); }
+void check_own_variants(const std::string& config) { parse<true>(config); }
 
-void load_variants(const std::string& config, bool isPath) {
-    load_own_variants(config, isPath);
+void load_variants(const std::string& config) {
+    load_own_variants(config);
     if (otherBuild)
-        otherBuild->load_variants(config, isPath);
+        otherBuild->load_variants(config);
 }
 
-void check_variants(const std::string& config, bool isPath) {
+void check_variants(const std::string& config) {
     if (otherBuild && !IsLargeBoards)
-        otherBuild->check_variants(config, isPath);
+        otherBuild->check_variants(config);
     else
-        check_own_variants(config, isPath);
+        check_own_variants(config);
+}
+
+std::string read_config(const std::string& path) {
+    if (path.empty() || path == "<empty>")
+        return "";
+    std::ifstream file(path);
+    if (!file.is_open())
+        std::cerr << "Unable to open file " << path << std::endl;
+    std::ostringstream ss;
+    ss << file.rdbuf();
+    return ss.str();
 }
 
 }  // namespace Stockfish
