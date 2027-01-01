@@ -277,6 +277,25 @@ void generate_pawn_moves(const Position& pos, MoveBuffer& moveList, Bitboard tar
 }
 
 
+// Target squares of a piece. Captures and quiet moves are looked up separately,
+// so only evaluate what is required for the given move generation type.
+template<Color Us, GenType Type>
+Bitboard destinations(const Position& pos, PieceType pt, Square from) {
+
+    if (Type == CAPTURES)
+        return pos.attacks_from(Us, pt, from);
+    if (Type == QUIETS)
+        return pos.moves_from(Us, pt, from);
+    if (!(DivergentTypes & (pt == KING ? pos.king_type() : pt)))
+    {
+        assert(pos.attacks_from(Us, pt, from) == pos.moves_from(Us, pt, from));
+        return pos.attacks_from(Us, pt, from);
+    }
+    return (pos.attacks_from(Us, pt, from) & pos.pieces())
+         | (pos.moves_from(Us, pt, from) & ~pos.pieces());
+}
+
+
 template<Color Us, GenType Type>
 void generate_moves(const Position& pos, MoveBuffer& moveList, PieceType Pt, Bitboard target) {
 
@@ -284,29 +303,43 @@ void generate_moves(const Position& pos, MoveBuffer& moveList, PieceType Pt, Bit
 
     Bitboard bb = pos.pieces(Us, Pt);
 
+    if (!bb)
+        return;
+
+    // Rules that only depend on the piece type
+    const Bitboard  promotion_zone = pos.promotion_zone(Us);
+    const PieceType promPt         = pos.promoted_piece_type(Pt);
+    const bool      canPromote =
+      promPt
+      && (!pos.promotion_limit(promPt) || pos.promotion_limit(promPt) > pos.count(Us, promPt));
+    const bool canDemote     = pos.piece_demotion();
+    const bool promotionPawn = pos.promotion_pawn_types(Us) & Pt;
+    const bool enPassant     = pos.en_passant_types(Us) & Pt;
+
     while (bb)
     {
-        Square from = pop_lsb(bb);
+        Square   from = pop_lsb(bb);
+        Bitboard b1;
+        Bitboard pawnPromotions = 0;
+        Bitboard epSquares      = 0;
 
-        Bitboard  attacks        = pos.attacks_from(Us, Pt, from);
-        Bitboard  quiets         = pos.moves_from(Us, Pt, from);
-        Bitboard  b              = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()));
-        Bitboard  b1             = b & target;
-        Bitboard  promotion_zone = pos.promotion_zone(Us);
-        PieceType promPt         = pos.promoted_piece_type(Pt);
-        Bitboard  b2             = promPt
-                       && (!pos.promotion_limit(promPt)
-                           || pos.promotion_limit(promPt) > pos.count(Us, promPt))
-                                   ? b1
-                                   : Bitboard(0);
-        Bitboard  b3             = pos.piece_demotion() && pos.is_promoted(from) ? b1 : Bitboard(0);
-        Bitboard  pawnPromotions =
-          (pos.promotion_pawn_types(Us) & Pt)
-             ? (b & (Type == EVASIONS ? target : ~pos.pieces(Us)) & promotion_zone)
-             : Bitboard(0);
-        Bitboard epSquares = (pos.en_passant_types(Us) & Pt)
-                             ? (attacks & ~quiets & pos.ep_squares() & ~pos.pieces())
-                             : Bitboard(0);
+        if (promotionPawn || enPassant)
+        {
+            Bitboard attacks = pos.attacks_from(Us, Pt, from);
+            Bitboard quiets  = pos.moves_from(Us, Pt, from);
+            Bitboard b       = ((attacks & pos.pieces()) | (quiets & ~pos.pieces()));
+
+            b1 = b & target;
+            if (promotionPawn)
+                pawnPromotions = b & (Type == EVASIONS ? target : ~pos.pieces(Us)) & promotion_zone;
+            if (enPassant)
+                epSquares = attacks & ~quiets & pos.ep_squares() & ~pos.pieces();
+        }
+        else
+            b1 = destinations<Us, Type>(pos, Pt, from) & target;
+
+        Bitboard b2 = canPromote ? b1 : Bitboard(0);
+        Bitboard b3 = canDemote && pos.is_promoted(from) ? b1 : Bitboard(0);
 
         // target squares considering pawn promotions
         if (pawnPromotions && pos.mandatory_pawn_promotion())
@@ -447,9 +480,8 @@ void generate_all(const Position& pos, MoveBuffer& moveList) {
     // King moves
     if (pos.count<KING>(Us))
     {
-        Bitboard b = ((pos.attacks_from(Us, KING, ksq) & pos.pieces())
-                      | (pos.moves_from(Us, KING, ksq) & ~pos.pieces()))
-                   & (Type == EVASIONS ? ~pos.pieces(Us) : target);
+        Bitboard b =
+          destinations<Us, Type>(pos, KING, ksq) & (Type == EVASIONS ? ~pos.pieces(Us) : target);
         while (b)
             make_move_and_gating<NORMAL>(pos, moveList, Us, ksq, pop_lsb(b));
 
