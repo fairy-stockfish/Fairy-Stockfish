@@ -738,18 +738,20 @@ inline Bitboard Position::drop_region(Color c, PieceType pt) const {
             // Filter out squares where the drop does not enclose at least one opponent's piece
             if (enclosing_drop() == REVERSI)
             {
-                Bitboard theirs = pieces(~c);
-                b &= shift<NORTH>(theirs) | shift<SOUTH>(theirs) | shift<NORTH_EAST>(theirs)
-                   | shift<SOUTH_WEST>(theirs) | shift<EAST>(theirs) | shift<WEST>(theirs)
-                   | shift<SOUTH_EAST>(theirs) | shift<NORTH_WEST>(theirs);
-                Bitboard b2 = b;
-                while (b2)
+                // Follow the lines of their pieces that start next to one of our pieces
+                Bitboard enclosing = 0;
+                for (Direction d :
+                     {NORTH, SOUTH, EAST, WEST, NORTH_EAST, NORTH_WEST, SOUTH_EAST, SOUTH_WEST})
                 {
-                    Square s = pop_lsb(b2);
-                    if (!(attacks_bb(c, QUEEN, s, board_bb() & ~pieces(~c))
-                          & ~PseudoAttacks[c][KING][s] & pieces(c)))
-                        b ^= s;
+                    Bitboard line = shift(d, pieces(c)) & pieces(~c);
+                    while (line)
+                    {
+                        line = shift(d, line);
+                        enclosing |= line;
+                        line &= pieces(~c);
+                    }
                 }
+                b &= enclosing;
             }
             else if (enclosing_drop() == SNORT)
             {
