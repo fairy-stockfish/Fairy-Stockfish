@@ -642,9 +642,21 @@ void Position::set_check_info() const {
 
     // For unused piece types, the check squares are left uninitialized
     st->nonSlidingRiders = 0;
+    // Without special riders and restricted mobility a single set of queen attacks
+    // is sufficient to determine the check squares of all piece types
+    const bool     simpleAttacks = (var->fastAttacks || var->fastAttacks2) && ksq != SQ_NONE;
+    const Bitboard queenAttacks  = simpleAttacks ? attacks_bb<QUEEN>(ksq, pieces()) : Bitboard(0);
     for (PieceSet ps = piece_types(); ps;)
     {
-        PieceType pt     = pop_lsb(ps);
+        PieceType pt = pop_lsb(ps);
+        if (simpleAttacks)
+        {
+            st->checkSquares[pt] = LeaperAttacks[~sideToMove][pt][ksq]
+                                 | (PseudoAttacks[~sideToMove][pt][ksq] & queenAttacks);
+            assert(st->checkSquares[pt] == attacks_bb(~sideToMove, pt, ksq, pieces()));
+            assert(!(AttackRiderTypes[pt] & NON_SLIDING_RIDERS));
+            continue;
+        }
         PieceType movePt = pt == KING ? king_type() : pt;
         // Pieces can not give check to a king outside of their mobility region
         st->checkSquares[pt] = ksq != SQ_NONE && (board_bb(sideToMove, pt) & ksq)
