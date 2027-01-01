@@ -431,6 +431,10 @@ class TestPyffish(unittest.TestCase):
         # variants with an unsupported board size are rejected
         self.assertNotIn("toomanyranks", variants)
 
+    def test_blanks_after_values(self):
+        sf.load_variant_config("[trailingblanks:chess]\nstalemateValue = loss \t\n")
+        self.assertEqual(sf.game_result("trailingblanks", "k7/2Q5/1K6/8/8/8/8/8 b - - 0 1", []), -sf.VALUE_MATE)
+
     def test_set_option(self):
         result = sf.set_option("UCI_Variant", "capablanca")
         self.assertIsNone(result)
