@@ -83,7 +83,7 @@ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp engine.cpp evaluate.cp
 
 OTHER_SRCS = universal/define_build.h universal/entry_x86.cpp universal/entry_arm64.cpp universal/nnue_embed.cpp
 
-HEADERS = apiutil.h benchmark.h bitboard.h boardsizes.h endgame.h engine.h evaluate.h history.h magic.h material.h misc.h movegen.h movepick.h \
+HEADERS = apiutil.h benchmark.h bitboard.h boardsizes.h endgame.h engine.h evaluate.h history.h material.h misc.h movegen.h movepick.h \
 		nnue/network.h nnue/nnue_misc.h nnue/features/half_ka_v2_variants.h nnue/features/half_kp_shogi.h \
 		nnue/layers/affine_transform.h nnue/layers/affine_transform_sparse_input.h \
 		nnue/layers/clipped_relu.h nnue/simd.h \
@@ -143,7 +143,6 @@ VPATH = syzygy:nnue:nnue/features
 ### 2.1. General and architecture defaults
 # largeboards=both combines both versions in a universal binary, see section 6
 largeboards = no
-precomputedmagics = yes
 nnue = no
 load_net = $(if $(filter $(nnue),yes),net)
 
@@ -457,11 +456,6 @@ endif
 endif
 
 
-# Disable precomputed magics when 64-bit PEXT is available
-ifeq ($(pext),yes)
-	precomputedmagics = no
-endif
-
 ### ==========================================================================
 ### Section 3. Low-level Configuration
 ### ==========================================================================
@@ -481,12 +475,8 @@ LDFLAGS = $(ENV_LDFLAGS) $(EXTRALDFLAGS)
 CXXFLAGS += -Wno-profile-instr-out-of-date
 
 # Compile version with support for large board variants
-# Use precomputed magics by default if pext is not available
 ifneq ($(largeboards),no)
 	CXXFLAGS += -DLARGEBOARDS
-	ifeq ($(precomputedmagics),yes)
-		CXXFLAGS += -DPRECOMPUTED_MAGICS
-	endif
 endif
 
 # Embed and enable NNUE
@@ -1255,7 +1245,6 @@ config-sanity: $(load_net)
 	echo "" && \
 	echo "Fairy-Stockfish specific:" && \
 	echo "largeboards: '$(largeboards)'" && \
-	echo "precomputedmagics: '$(precomputedmagics)'" && \
 	echo "nnue: '$(nnue)'" && \
 	echo "" && \
 	echo "Flags:" && \

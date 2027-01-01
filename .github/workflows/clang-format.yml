@@ -29,5 +29,5 @@ jobs:
       # The log shows the necessary changes. To apply them, run the same command.
       - name: Check the format
         run: |
-          git ls-files -z '*.cpp' '*.h' ':!src/incbin' ':!src/magic.h' | xargs -0 clang-format -style=file -i
+          git ls-files -z '*.cpp' '*.h' ':!src/incbin' | xargs -0 clang-format -style=file -i
           git diff --exit-code || { echo "::error::clang-format 20 needs to be run on this PR, see the diff in the log"; exit 1; }
