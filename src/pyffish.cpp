@@ -9,13 +9,7 @@
 #include "misc.h"
 #include "types.h"
 #include "bitboard.h"
-#include "evaluate.h"
 #include "position.h"
-#include "search.h"
-#include "syzygy/tbprobe.h"
-#include "thread.h"
-#include "tt.h"
-#include "engine.h"
 #include "uci.h"
 #include "piece.h"
 #include "variant.h"
@@ -568,9 +562,6 @@ PyMODINIT_FUNC PyInit__pyffish() {
     Bitboards::init();
     Position::init();
     Bitbases::init();
-    static Engine engine;
-    engine.resize_threads();
-    engine.search_clear();  // After threads are up
 
     return module;
 };
