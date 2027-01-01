@@ -341,8 +341,12 @@ void Bitboards::init_pieces() {
                                 if (distance(s, pop_lsb(overlap)) > 1)
                                     PinUnsafeTypes |= pt;
                         pseudo |= sliding;
-                        pseudo |=
+                        // Hoppers need a hurdle, so they can not reach adjacent squares
+                        Bitboard hops =
                           sliding_attack<HOPPER_RANGE>(pi->hopper[initial][modality], s, 0, c);
+                        for (auto const& [d, limit] : pi->hopper[initial][modality])
+                            hops &= ~safe_destination(s, c == WHITE ? d : -d);
+                        pseudo |= hops;
                     }
                 }
                 // Pieces with attacks that can be blocked

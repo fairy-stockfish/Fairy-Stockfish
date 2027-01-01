@@ -166,6 +166,11 @@ startFen = rnbkqbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBKQBNR w KQkq - 0 1
 pieceDrops = true
 startFen = rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[Qq] w KQkq - 0 1
 
+[immobilityhopper:shogi]
+customPiece1 = m:fpR
+customPiece2 = j:fmRfcpR
+promotedPieceType = p:g m:g j:g s:g b:h r:d
+
 [cannonatomic:atomic]
 cannon = c
 
@@ -592,6 +597,20 @@ class TestPyffish(unittest.TestCase):
         self.assertEqual(['d4e2', 'd4b3', 'd4f5', 'd4c6'], result)
         result = sf.legal_moves("betzatest", "7/7/7/3D3/7/7/7 w - - 0 1", [])
         self.assertEqual(['d4c2', 'd4f3', 'd4b5', 'd4e6'], result)
+
+
+    def test_immobility_illegal_hopper(self):
+        # A pure hopper needs a hurdle and can never move to an adjacent square, so under
+        # immobilityIllegal it can be dropped on the third last rank, but not on the second
+        # last rank. A piece with an additional slider move (fmRfcpR) can be dropped on both.
+        fen = "4k4/9/9/9/9/9/9/9/4K4[MJ] w - - 0 1"
+        moves = sf.legal_moves("immobilityhopper", fen, [])
+        self.assertIn("M@a7", moves)
+        self.assertNotIn("M@a8", moves)
+        self.assertNotIn("M@a9", moves)
+        self.assertIn("J@a7", moves)
+        self.assertIn("J@a8", moves)
+        self.assertNotIn("J@a9", moves)
 
 
     def test_castling(self):
