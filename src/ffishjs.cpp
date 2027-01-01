@@ -43,15 +43,19 @@ using namespace emscripten;
 
 using namespace Stockfish;
 
+// Called by all functions that need the variants or options
 void initialize_stockfish() {
+    static bool initialized = false;
+    if (initialized)
+        return;
+    initialized = true;
+
     pieceMap.init();
     variants.init();
     UCI::init(Options);
     Bitboards::init();
     Position::init();
     Bitbases::init();
-    // Piece tables were reset above, so the next init_variant() must rebuild them
-    UCI::reset_variant_cache();
 }
 
 #define DELIM " "
@@ -64,6 +68,7 @@ inline void save_pop_back(std::string& s) {
 }
 
 const Variant* get_variant(const std::string& uciVariant) {
+    initialize_stockfish();
     if (uciVariant.size() == 0 || uciVariant == "Standard" || uciVariant == "standard")
         return variants.find("chess")->second;
     auto it = variants.find(uciVariant);
@@ -103,8 +108,6 @@ class Board {
     bool                     is960;
 
    public:
-    static bool sfInitialized;
-
     Board() :
         Board("chess", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false) {}
 
@@ -461,11 +464,6 @@ class Board {
     }
 
     void init(std::string uciVariant, std::string fen, bool is960) {
-        if (!Board::sfInitialized)
-        {
-            initialize_stockfish();
-            Board::sfInitialized = true;
-        }
         v = get_variant(uciVariant);
         UCI::init_variant(v);
         this->resetStates();
@@ -476,19 +474,18 @@ class Board {
     }
 };
 
-bool Board::sfInitialized = false;
-
 namespace ffish {
 // returns the version of the Fairy-Stockfish binary
 std::string info() { return engine_info(); }
 
 template<typename T>
 void set_option(std::string name, T value) {
-    Options[name]        = value;
-    Board::sfInitialized = false;
+    initialize_stockfish();
+    Options[name] = value;
 }
 
 std::string available_variants() {
+    initialize_stockfish();
     std::string availableVariants;
     for (std::string variant : variants.get_keys())
     {
@@ -500,13 +497,11 @@ std::string available_variants() {
 }
 
 void load_variant_config(std::string variantInitContent) {
+    initialize_stockfish();
     std::stringstream ss(variantInitContent);
-    if (!Board::sfInitialized)
-        initialize_stockfish();
     variants.parse_istream<false>(ss);
     UCI::reset_variant_cache();
     Options["UCI_Variant"].set_combo(variants.get_keys());
-    Board::sfInitialized = true;
 }
 
 bool captures_to_hand(std::string uciVariant) {
