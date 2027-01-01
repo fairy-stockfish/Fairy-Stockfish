@@ -341,8 +341,20 @@ void Bitboards::init_pieces() {
                                 if (distance(s, pop_lsb(overlap)) > 1)
                                     PinUnsafeTypes |= pt;
                         pseudo |= sliding;
-                        pseudo |=
-                          sliding_attack<HOPPER_RANGE>(pi->hopper[initial][modality], s, 0, c);
+                        // A hopper needs a hurdle and a square behind it to land on, so it can
+                        // never move to an adjacent square. On an empty board the hopper range
+                        // covers the whole ray, so exclude the adjacent squares per direction
+                        // here (a square adjacent to one hopper direction can still be reached
+                        // by another move component, e.g. fmRfcpR). Otherwise the empty-board
+                        // move mask would treat pure hoppers like sliders, which breaks e.g.
+                        // immobilityIllegal on the penultimate rank.
+                        for (auto const& [d, limit] : pi->hopper[initial][modality])
+                        {
+                            Bitboard hops =
+                              sliding_attack<HOPPER_RANGE>({{d, limit}}, s, 0, c);
+                            hops &= ~safe_destination(s, c == WHITE ? d : -d);
+                            pseudo |= hops;
+                        }
                     }
                 }
                 // Pieces with attacks that can be blocked
