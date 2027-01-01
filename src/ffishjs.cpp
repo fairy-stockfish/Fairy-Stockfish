@@ -90,6 +90,8 @@ inline bool is_move_none(Move move, const std::string& strMove, const Position& 
 
 class Board {
     // note: we can't use references for strings here due to conversion to JavaScript
+    // note: the piece tables are global, so methods that generate or make moves or look up attacks
+    // have to call UCI::init_variant() first. It returns at once if the variant is already active.
    private:
     const Variant*    v;
     StateListPtr      states;
@@ -115,6 +117,7 @@ class Board {
     Board(std::string uciVariant, std::string fen, bool is960) { init(uciVariant, fen, is960); }
 
     std::string legal_moves() {
+        UCI::init_variant(v);
         std::string moves;
         for (const ExtMove& move : MoveList<LEGAL>(this->pos))
         {
@@ -126,6 +129,7 @@ class Board {
     }
 
     std::string legal_moves_san() {
+        UCI::init_variant(v);
         std::string movesSan;
         for (const ExtMove& move : MoveList<LEGAL>(this->pos))
         {
@@ -136,9 +140,13 @@ class Board {
         return movesSan;
     }
 
-    int number_legal_moves() const { return MoveList<LEGAL>(pos).size(); }
+    int number_legal_moves() const {
+        UCI::init_variant(v);
+        return MoveList<LEGAL>(pos).size();
+    }
 
     bool push(std::string uciMove) {
+        UCI::init_variant(v);
         const Move move = UCI::to_move(this->pos, uciMove);
         if (is_move_none<true>(move, uciMove, pos))
             return false;
@@ -151,6 +159,7 @@ class Board {
     // TODO: This is a naive implementation which compares all legal SAN moves with the requested string.
     // If the SAN move wasn't found the position remains unchanged. Alternatively, implement a direct conversion.
     bool push_san(std::string sanMove, Notation notation) {
+        UCI::init_variant(v);
         Move foundMove = MOVE_NONE;
         for (const ExtMove& move : MoveList<LEGAL>(pos))
         {
@@ -188,6 +197,7 @@ class Board {
     }
 
     void set_fen(std::string fen) {
+        UCI::init_variant(v);
         resetStates();
         moveStack.clear();
         uciMoveStack.clear();
@@ -198,6 +208,7 @@ class Board {
     std::string san_move(std::string uciMove) { return san_move(uciMove, NOTATION_SAN); }
 
     std::string san_move(std::string uciMove, Notation notation) {
+        UCI::init_variant(v);
         const Move move = UCI::to_move(this->pos, uciMove);
         if (is_move_none<true>(move, uciMove, pos))
             return "";
@@ -213,6 +224,7 @@ class Board {
     }
 
     std::string variation_san(std::string uciMoves, Notation notation, bool moveNumbers) {
+        UCI::init_variant(v);
         std::stringstream ss(uciMoves);
         std::vector<Move> moves;
         std::string       variationSan = "";
@@ -287,6 +299,7 @@ class Board {
     bool is_game_over() const { return is_game_over(false); }
 
     bool is_game_over(bool claim_draw) const {
+        UCI::init_variant(v);
         if (is_insufficient_material())
             return true;
         if (claim_draw && pos.is_optional_game_end())
@@ -297,6 +310,7 @@ class Board {
     std::string result() const { return result(false); }
 
     std::string result(bool claim_draw) const {
+        UCI::init_variant(v);
         Value result;
         bool  gameEnd = pos.is_immediate_game_end(result);
         if (!gameEnd)
@@ -328,6 +342,7 @@ class Board {
     }
 
     std::string checked_pieces() const {
+        UCI::init_variant(v);
         Bitboard    checked = Stockfish::checked(pos);
         std::string squares;
         while (checked)
@@ -340,11 +355,17 @@ class Board {
         return squares;
     }
 
-    bool is_check() const { return Stockfish::checked(pos); }
+    bool is_check() const {
+        UCI::init_variant(v);
+        return Stockfish::checked(pos);
+    }
 
     bool is_bikjang() const { return pos.bikjang(); }
 
-    bool is_capture(std::string uciMove) const { return pos.capture(UCI::to_move(pos, uciMove)); }
+    bool is_capture(std::string uciMove) const {
+        UCI::init_variant(v);
+        return pos.capture(UCI::to_move(pos, uciMove));
+    }
 
     std::string move_stack() const {
         std::string moves;

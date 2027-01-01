@@ -290,6 +290,9 @@ inline std::string disambiguation(const Position& pos, Square s, Notation n, Dis
 }
 
 inline const std::string move_to_san(Position& pos, Move m, Notation n) {
+    if (n == NOTATION_DEFAULT)
+        n = default_notation(pos.variant());
+
     std::string san  = "";
     Color       us   = pos.side_to_move();
     Square      from = from_sq(m);
