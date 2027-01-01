@@ -422,7 +422,10 @@ Bitboard* init_magics(const Rider& rider, Bitboard* table) {
 
     Magic* magics = Magics[rider_index(rider.type)];
 
-    // Optimal PRNG seeds to pick the correct magics in the shortest time
+    // PRNG seeds to find the magics in the shortest time. They were determined by trying
+    // consecutive seeds for each rank and choosing the one that needs the fewest table
+    // accesses for the magics of all riders on this rank. Most of them are needed for the
+    // bishop, which has the largest masks.
 #ifdef LARGEBOARDS
     constexpr int seeds[RANK_NB] = {9483, 1053, 12957, 4862, 19412, 6503, 21281, 4117, 9092, 22651};
 #elif defined(IS_64BIT)
