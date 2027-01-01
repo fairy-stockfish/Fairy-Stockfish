@@ -162,18 +162,18 @@ bool set(const std::string& value, Bitboard& target) {
         }
         else if (symbol[0] == '*')
         {
-            int rank = std::stoi(symbol.substr(1));
-            if (rank < 1 || Rank(rank - 1) > RANK_MAX)
+            Rank rank;
+            if (!set(symbol.substr(1), rank))
                 return false;
-            target |= rank_bb(Rank(rank - 1));
+            target |= rank_bb(rank);
         }
         else if (isalpha(symbol[0]) && symbol.length() > 1)
         {
             char file = tolower(symbol[0]);
-            int  rank = std::stoi(symbol.substr(1));
-            if (rank < 1 || Rank(rank - 1) > RANK_MAX || File(file - 'a') > FILE_MAX)
+            Rank rank;
+            if (!set(symbol.substr(1), rank) || File(file - 'a') > FILE_MAX)
                 return false;
-            target |= square_bb(make_square(File(file - 'a'), Rank(rank - 1)));
+            target |= square_bb(make_square(File(file - 'a'), rank));
         }
         else
         {
