@@ -1,0 +1,191 @@
+diff --git a/src/bitboard.cpp b/src/bitboard.cpp
+index 0cb03a51..b1b54b46 100644
+--- a/src/bitboard.cpp
++++ b/src/bitboard.cpp
+@@ -341,8 +341,12 @@ void Bitboards::init_pieces() {
+                                 if (distance(s, pop_lsb(overlap)) > 1)
+                                     PinUnsafeTypes |= pt;
+                         pseudo |= sliding;
+-                        pseudo |=
++                        // Hoppers need a hurdle, so they can not reach adjacent squares
++                        Bitboard hopping =
+                           sliding_attack<HOPPER_RANGE>(pi->hopper[initial][modality], s, 0, c);
++                        for (auto const& [d, limit] : pi->hopper[initial][modality])
++                            hopping &= ~safe_destination(s, c == WHITE ? d : -d);
++                        pseudo |= hopping;
+                     }
+                 }
+                 // Pieces with attacks that can be blocked
+diff --git a/src/movegen.cpp b/src/movegen.cpp
+index b6a06978..961fe310 100644
+--- a/src/movegen.cpp
++++ b/src/movegen.cpp
+@@ -42,7 +42,7 @@ void make_move_and_gating(const Position& pos,
+     //if it's "wall or move", and they chose non-null move, skip even generating wall move
+     if (pos.walling() && !(pos.wall_or_move() && (from != to)))
+     {
+-        Bitboard b = pos.board_bb() & ~((pos.pieces() ^ from) | to);
++        Bitboard b = pos.wallable_squares(make<T>(from, to, pt));
+         if (T == CASTLING)
+         {
+             Square kto =
+@@ -53,7 +53,7 @@ void make_move_and_gating(const Position& pos,
+             b ^= square_bb(to) ^ kto ^ rto;
+         }
+         if (T == EN_PASSANT)
+-            b ^= pos.capture_square(to);
++            b |= pos.capture_square(to);
+ 
+         if (pos.walling_rule() == ARROW)
+             b &= moves_bb(us, type_of(pos.piece_on(from)), to, pos.pieces() ^ from);
+diff --git a/src/position.cpp b/src/position.cpp
+index 67b1ef96..a9799586 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -1398,6 +1398,10 @@ bool Position::legal(Move m) const {
+                             ? promoted_piece_type(type_of(moved_piece(m)))
+                           : type_of(m) == PIECE_DEMOTION ? type_of(unpromoted_piece_on(from))
+                                                          : NO_PIECE_TYPE;
++        // Changing a pseudo-royal piece to a non-royal piece type is illegal
++        if (newType != NO_PIECE_TYPE && (st->pseudoRoyals & from)
++            && !(extinction_piece_types() & (piece_set(newType) | ALL_PIECES)))
++            return false;
+         if (newType != NO_PIECE_TYPE && (extinction_piece_types() & newType))
+         {
+             if (count(sideToMove, newType) > extinction_piece_count())
+@@ -1414,8 +1418,12 @@ bool Position::legal(Move m) const {
+         Bitboard attackerCandidatesTheirs = occupied & ~square_bb(kto);
+         for (PieceSet ps = var->petrifyOnCaptureTypes & extinction_piece_types(); ps;)
+             attackerCandidatesTheirs &= ~pieces(~us, pop_lsb(ps));
++        const bool capturesPseudoRoyal = bool(pseudoRoyalsTheirs & ~occupied);
++        // The wall is placed after the blast, so it can be on a square emptied by it
++        if (walling())
++            occupied |= gating_square(m);
+         // Check for legality unless we capture a pseudo-royal piece
+-        if (!(pseudoRoyalsTheirs & ~occupied))
++        if (!capturesPseudoRoyal)
+             while (pseudoRoyals)
+             {
+                 Square sr = pop_lsb(pseudoRoyals);
+@@ -1549,6 +1557,32 @@ bool Position::legal(Move m) const {
+ }
+ 
+ 
++// Position::wallable_squares() computes the squares on which a wall can be placed
++// after the given move, ignoring the restrictions by the walling rule.
++Bitboard Position::wallable_squares(Move m) const {
++
++    Square   to       = to_sq(m);
++    Bitboard occupied = (pieces() ^ from_sq(m)) | to;
++
++    // The wall is placed after the blast
++    if (blast_on_capture() && capture(m) && !var->petrifyBlastPieces)
++    {
++        Bitboard blast =
++          (attacks_bb<KING>(to) & ((pieces(WHITE) | pieces(BLACK)) ^ pieces(PAWN))) | to;
++        for (PieceSet ps = blast_immune_types(); ps;)
++        {
++            PieceType pt = pop_lsb(ps);
++            blast &= ~pieces(pt);
++            if (pt == type_of(moved_piece(m)))
++                blast &= ~square_bb(to);
++        }
++        occupied &= ~blast;
++    }
++
++    return board_bb() & ~occupied;
++}
++
++
+ // Takes a random move and tests whether the move is
+ // pseudo-legal. It is used to validate moves from TT that can be corrupted
+ // due to SMP concurrent access or hash position key aliasing.
+@@ -1584,7 +1618,7 @@ bool Position::pseudo_legal(const Move m) const {
+         Bitboard wallsquares = st->wallSquares;
+ 
+         // Illegal wall square placement
+-        if (!((board_bb() & ~((pieces() ^ from) | to)) & gating_square(m)))
++        if (!(wallable_squares(m) & gating_square(m)))
+             return false;
+         if (!(var->wallingRegion[us] & gating_square(m)) ||  //putting a wall on disallowed square
+             wallsquares & gating_square(m))                  //or square already with a wall
+diff --git a/src/position.h b/src/position.h
+index a008182e..bf11afac 100644
+--- a/src/position.h
++++ b/src/position.h
+@@ -292,6 +292,7 @@ class Position {
+     // Properties of moves
+     bool              legal(Move m) const;
+     bool              pseudo_legal(const Move m) const;
++    Bitboard          wallable_squares(Move m) const;
+     bool              virtual_drop(Move m) const;
+     bool              capture(Move m) const;
+     Square            capture_square(Square to) const;
+diff --git a/test.py b/test.py
+index 1a5fd346..0ef1008d 100644
+--- a/test.py
++++ b/test.py
+@@ -173,6 +173,31 @@ cannon = c
+ soldier = s
+ pawnTypes = ps
+ 
++[atomicduck:atomic]
++wallingRule = duck
++
++[pseudoroyaldemotion]
++startFen = 3kk3/8/8/8/8/8/8/3KK3 w - - 0 1
++maxRank = 8
++maxFile = 8
++king = -
++commoner = k
++knight = n
++promotedPieceType = k:n
++promotionRegionWhite = *1 *2 *3 *4 *5 *6 *7 *8
++promotionRegionBlack = *8 *7 *6 *5 *4 *3 *2 *1
++promotionPieceTypes = -
++mandatoryPiecePromotion = true
++pieceDemotion = true
++extinctionPieceTypes = k
++extinctionPseudoRoyal = true
++extinctionValue = loss
++
++[immobilehopper:shogi]
++customPiece1 = m:fpR
++customPiece2 = j:fmRfcpR
++promotedPieceType = p:g m:g j:g s:g b:h r:d
++
+ [repetitionloss:chess]
+ nFoldValue = loss
+ 
+@@ -668,6 +693,31 @@ class TestPyffish(unittest.TestCase):
+         result = sf.legal_moves("duck", "Q5Q1/3Q4/1Q5Q/4Q3/1Q5Q/3Q1Q2/Q5kQ/2QK2Q1 w - - 0 1", [])
+         self.assertEqual(len(result), 10997)
+ 
++    def test_wall_after_blast(self):
++        # the pieces on d6 and e5 explode, so the wall can be placed there
++        result = sf.legal_moves("atomicduck", "4k3/8/3n4/4p3/8/5N2/8/4K3 w - - 0 1", [])
++        self.assertIn("f3e5,e5d6", result)
++        self.assertIn("f3e5,e5e5", result)
++        # pawns do not explode
++        result = sf.legal_moves("atomicduck", "4k3/8/3p4/4p3/8/5N2/8/4K3 w - - 0 1", [])
++        self.assertNotIn("f3e5,e5d6", result)
++
++    def test_pseudo_royal_demotion(self):
++        # the last king can not move, since it would turn into a knight
++        fen = "4k3/3+k4/8/8/8/8/3+KK3/8 b - - 3 2"
++        self.assertFalse([m for m in sf.legal_moves("pseudoroyaldemotion", fen, []) if m.startswith("e8")])
++        fen = "3kk3/8/8/8/8/8/8/3KK3 w - - 0 1"
++        self.assertEqual(len(sf.legal_moves("pseudoroyaldemotion", fen, [])), 8)
++
++    def test_immobile_hopper(self):
++        # hoppers can not reach adjacent squares
++        fen = "4k4/9/9/9/9/9/9/9/4K4[MJ] w - - 0 1"
++        result = sf.legal_moves("immobilehopper", fen, [])
++        self.assertIn("M@a7", result)
++        self.assertNotIn("M@a8", result)
++        self.assertIn("J@a8", result)
++        self.assertNotIn("J@a9", result)
++
+     def test_wall_only_evasions(self):
+         # A wall placed without moving a piece can block a check
+         moves = sf.legal_moves("atlantis", "7k/8/8/8/8/8/8/K6r w - - 0 1", [])

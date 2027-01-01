@@ -1,0 +1,54 @@
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index c38e15e5..497cc565 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -381,8 +381,10 @@ Score Evaluation<T>::pieces(PieceType Pt) {
+ 
+     constexpr Color                      Them = ~Us;
+     [[maybe_unused]] constexpr Direction Down = -pawn_push(Us);
+-    [[maybe_unused]] constexpr Bitboard  OutpostRanks =
+-      (Us == WHITE ? Rank4BB | Rank5BB | Rank6BB : Rank5BB | Rank4BB | Rank3BB);
++    [[maybe_unused]] const Bitboard OutpostRanks =
++      rank_bb(relative_rank(Us, RANK_4, pos.max_rank()))
++      | rank_bb(relative_rank(Us, RANK_5, pos.max_rank()))
++      | rank_bb(relative_rank(Us, RANK_6, pos.max_rank()));
+     Bitboard b1 = pos.pieces(Us, Pt);
+     Bitboard b, bb;
+     Score    score = SCORE_ZERO;
+@@ -506,7 +508,9 @@ Score Evaluation<T>::pieces(PieceType Pt) {
+                 score -= BishopXRayPawns * popcount(attacks_bb<BISHOP>(s) & pos.pieces(Them, PAWN));
+ 
+                 // Bonus for bishop on a long diagonal which can "see" both center squares
+-                if (more_than_one(attacks_bb<BISHOP>(s, pos.pieces(PAWN)) & Center))
++                if (more_than_one(attacks_bb<BISHOP>(s, pos.pieces(PAWN)) & (FileDBB | FileEBB)
++                                  & (rank_bb(Rank(pos.max_rank() / 2))
++                                     | rank_bb(Rank((pos.max_rank() + 1) / 2)))))
+                     score += LongDiagonalBishop;
+ 
+                 // An important Chess960 pattern: a cornered bishop blocked by a friendly
+@@ -804,9 +808,9 @@ template<Tracing T>
+ template<Color Us>
+ Score Evaluation<T>::threats() const {
+ 
+-    constexpr Color     Them     = ~Us;
+-    constexpr Direction Up       = pawn_push(Us);
+-    constexpr Bitboard  TRank3BB = (Us == WHITE ? Rank3BB : Rank6BB);
++    constexpr Color     Them = ~Us;
++    constexpr Direction Up   = pawn_push(Us);
++    const Bitboard  TRank3BB = rank_bb(relative_rank(Us, RANK_3, pos.max_rank()));
+ 
+     Bitboard b, weak, defended, nonPawnEnemies, stronglyProtected, safe;
+     Score    score = SCORE_ZERO;
+@@ -1126,8 +1130,10 @@ Score Evaluation<T>::space() const {
+ 
+     constexpr Color     Them      = ~Us;
+     constexpr Direction Down      = -pawn_push(Us);
+-    constexpr Bitboard  SpaceMask = Us == WHITE ? CenterFiles & (Rank2BB | Rank3BB | Rank4BB)
+-                                                : CenterFiles & (Rank7BB | Rank6BB | Rank5BB);
++    const Bitboard      SpaceMask = CenterFiles
++                             & (rank_bb(relative_rank(Us, RANK_2, pos.max_rank()))
++                                | rank_bb(relative_rank(Us, RANK_3, pos.max_rank()))
++                                | rank_bb(relative_rank(Us, RANK_4, pos.max_rank())));
+ 
+     // Find the available squares for our pieces inside the area defined by SpaceMask
+     Bitboard safe = SpaceMask & ~pos.pieces(Us, PAWN) & ~attackedBy[Them][PAWN];

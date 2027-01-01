@@ -1,0 +1,22 @@
+Rework the magic bitboards of riders
+
+Describe all riders, hoppers and lame leapers in one table, from which the rider
+types of a piece and all attack tables are derived.
+
+- Split the diagonal hoppers, the nightrider and the Janggi elephant into two
+  types each, and only include squares in a mask that have a square behind them.
+  The attack tables take 8.0 MB instead of 22.6 MB with large boards, and 218 KB
+  instead of 487 KB on 8x8.
+- Calculate the index on large boards with two 64-bit multiplications, and with
+  PEXT without counting bits at runtime.
+- Find the magics at startup in all builds and remove magic.h. Riders on the same
+  lines share the search. The magics do not depend on the compiler or platform,
+  except for 32-bit builds without large boards.
+
+This is about 4% faster on large boards without PEXT, and up to 1% with PEXT.
+On 8x8, chess is unchanged and grasshopper chess is 1-2% slower. The
+initialization is faster in all builds.
+
+No functional change
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

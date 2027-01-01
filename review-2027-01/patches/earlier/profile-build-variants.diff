@@ -1,0 +1,76 @@
+diff --git a/src/Makefile b/src/Makefile
+index dc2dc73..df3424c 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -70,8 +70,13 @@ endif
+ PREFIX = /usr/local
+ BINDIR = $(PREFIX)/bin
+ 
+-### Built-in benchmark for pgo-builds
+-PGOBENCH = $(RUN_PREFIX) ./$(EXE) bench
++### Built-in benchmark for pgo-builds, run for each of the variants
++### and with both evaluations if a network is embedded
++PGOBENCH = for v in $(variants); do \
++		for e in $(if $(filter-out no,$(nnue)),classical NNUE,mixed); do \
++			$(RUN_PREFIX) ./$(EXE) bench $$v 16 1 13 default depth $$e || exit 1; \
++		done; \
++	done
+ 
+ ### Source and object files
+ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp engine.cpp evaluate.cpp main.cpp \
+@@ -131,6 +136,7 @@ VPATH = syzygy:nnue:nnue/features
+ # dotprod = yes/no    --- -DUSE_NEON_DOTPROD --- Use ARM advanced SIMD Int8 dot product instructions
+ # lsx = yes/no        --- -mlsx              --- Use Loongson SIMD eXtension
+ # lasx = yes/no       --- -mlasx             --- use Loongson Advanced SIMD eXtension
++# variants = <list>   ---                    --- Variants to train a profile-build with
+ #
+ # Note that Makefile is space sensitive, so when adding new architectures
+ # or modifying existing flags, you have to make sure there are no extra spaces
+@@ -144,6 +150,7 @@ VPATH = syzygy:nnue:nnue/features
+ largeboards = no
+ precomputedmagics = yes
+ nnue = no
++variants = chess
+ load_net = $(if $(filter $(nnue),yes),net)
+ 
+ ifeq ($(ARCH),)
+@@ -1059,6 +1066,7 @@ help:
+ 	@echo ""
+ 	@echo "make -j build largeboards=yes             # Version for large boards"
+ 	@echo "make -j build nnue=yes                    # Embed and enable NNUE by default"
++	@echo "make -j profile-build variants='crazyhouse makruk'   # Optimize for these variants"
+ 	@echo ""
+ ifneq ($(SUPPORTED_ARCH), true)
+ 	@echo "Specify a supported architecture with the ARCH option for more details"
+@@ -1476,6 +1484,7 @@ $(TEMP_DIR):
+ 
+ # Everything is built again if the configuration changes
+ UNIVERSAL_CONFIG = $(subst ',,$(ARCH) $(UOBJ_TGT) largeboards=$(largeboards) nnue=$(nnue) debug=$(debug) \
++                     variants=$(variants) \
+                      optimize=$(optimize) all=$(all) $(CXX) $(SLICE_DEF) $(ENV_CXXFLAGS) $(EXTRACXXFLAGS) $(EXTRALDFLAGS))
+ $(TEMP_DIR)/.config: FORCE | $(TEMP_DIR)
+ 	@[ "$$(cat $@ 2>/dev/null)" = '$(UNIVERSAL_CONFIG)' ] || echo '$(UNIVERSAL_CONFIG)' > $@
+diff --git a/src/benchmark.cpp b/src/benchmark.cpp
+index b525514..07665f6 100644
+--- a/src/benchmark.cpp
++++ b/src/benchmark.cpp
+@@ -20,6 +20,7 @@
+ #include "numa.h"
+ 
+ #include <algorithm>
++#include <cctype>
+ #include <cstdint>
+ #include <fstream>
+ #include <iostream>
+@@ -404,6 +405,11 @@ vector<string> setup_bench(const Position& current, istream& is) {
+         args    = is.tellg();
+         varname = token;
+     }
++    else if (is && !isdigit(token[0]))
++    {
++        cerr << "Unknown variant " << token << endl;
++        exit(EXIT_FAILURE);
++    }
+     else
+     {
+         is.seekg(args);

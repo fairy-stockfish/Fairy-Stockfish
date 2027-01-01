@@ -1,0 +1,36 @@
+diff --git a/src/apiutil.h b/src/apiutil.h
+index 2497fb6d..1b7ea2b7 100644
+--- a/src/apiutil.h
++++ b/src/apiutil.h
+@@ -289,6 +289,18 @@ inline std::string disambiguation(const Position& pos, Square s, Notation n, Dis
+     }
+ }
+ 
++// Tests whether a move is a pawn drop that illegally gives checkmate
++inline bool is_illegal_drop_mate(Position& pos, Move m) {
++    if (!pos.variant()->shogiPawnDropMateIllegal || type_of(m) != DROP
++        || type_of(pos.moved_piece(m)) != SHOGI_PAWN || !pos.gives_check(m))
++        return false;
++    StateInfo st;
++    pos.do_move(m, st);
++    bool result = !MoveList<LEGAL>(pos).size() && pos.checkmate_value() > VALUE_ZERO;
++    pos.undo_move(m);
++    return result;
++}
++
+ inline const std::string move_to_san(Position& pos, Move m, Notation n) {
+     std::string san  = "";
+     Color       us   = pos.side_to_move();
+diff --git a/src/pyffish.cpp b/src/pyffish.cpp
+index 1e6d2a78..2c54eda0 100644
+--- a/src/pyffish.cpp
++++ b/src/pyffish.cpp
+@@ -272,6 +272,8 @@ extern "C" PyObject* pyffish_legalMoves(PyObject* self, PyObject* args) {
+     }
+     for (const auto& m : MoveList<LEGAL>(pos))
+     {
++        if (SAN::is_illegal_drop_mate(pos, m))
++            continue;
+         PyObject* moveStr;
+         moveStr = Py_BuildValue("s", UCI::move(pos, m).c_str());
+         PyList_Append(legalMoves, moveStr);

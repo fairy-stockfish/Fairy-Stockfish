@@ -1,0 +1,47 @@
+diff --git a/src/position.cpp b/src/position.cpp
+index 67b1ef96..bbf0908b 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -3003,9 +3003,14 @@ bool Position::see_ge(Move m, Value threshold) const {
+ 
+ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) const {
+ 
++    // Checkmates take precedence over the n-move and counting rules
++    auto checkmated = [&]() {
++        return (checkers() || (var->extinctionPseudoRoyal && checked_pseudo_royals(sideToMove)))
++            && !MoveList<LEGAL>(*this).size();
++    };
++
+     // n-move rule
+-    if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1)
+-        && (!checkers() || MoveList<LEGAL>(*this).size()))
++    if (n_move_rule() && st->rule50 > (2 * n_move_rule() - 1) && !checkmated())
+     {
+         int offset = 0;
+         if (var->chasingRule == AXF_CHASING && st->pliesFromNull >= 20)
+@@ -3127,8 +3132,7 @@ bool Position::is_optional_game_end(Value& result, int ply, int countStarted) co
+ 
+     // counting rules
+     if (counting_rule() && st->countingLimit
+-        && counting_ply(countStarted) > counting_limit(countStarted)
+-        && (!checkers() || MoveList<LEGAL>(*this).size()))
++        && counting_ply(countStarted) > counting_limit(countStarted) && !checkmated())
+     {
+         result = VALUE_DRAW;
+         return true;
+diff --git a/test.py b/test.py
+index 1a5fd346..5123da43 100644
+--- a/test.py
++++ b/test.py
+@@ -1412,6 +1412,11 @@ class TestPyffish(unittest.TestCase):
+         self._check_optional_game_end("capablanca", CAPA, [], False)
+         self.assertEqual(sf.is_optional_game_end("capablanca", CAPA, []), (False, 0))
+ 
++        # n-move rule does not apply to checkmates of pseudo-royal pieces
++        self._check_optional_game_end("atomic", "8/8/8/8/5R2/8/6R1/3Kn2k w - - 99 50", ["f4f1"], False)
++        self._check_optional_game_end("atomic", "8/8/8/8/5R2/8/6R1/3Kn2k w - - 99 50", ["g2g1"], True, sf.VALUE_DRAW)
++        self._check_optional_game_end("coregal", "k7/5R2/8/8/5R2/6K1/6PP/7q w - - 99 80", ["f4f1"], False)
++
+         # sittuyin stalemate due to optional promotion
+         self._check_optional_game_end("sittuyin", "1k4PK/3r4/8/8/8/8/8/8[] w - - 0 1", [], True, sf.VALUE_DRAW)
+ 

@@ -58,6 +58,27 @@ All patches apply to the reviewed state with `git apply`, each on its own.
 | `repetition-without-cuckoo.diff` | idea D | built, same bench; speed in chess and strength in fairy variants open; the cuckoo tables can be deleted in addition |
 | `validate-fen.diff` | validate_fen (minor findings) | test.py not run |
 
+## Earlier patches
+
+Patches in `patches/earlier`, prepared in December 2026 and postponed until after v19. They all apply to
+master b99ae3ae with `git apply`. Only the patches for issues and #1056 also apply to the reviewed state.
+
+- [ ] `magics.diff`: smaller and faster magics, 22.6 -> 8.0 MB, +4 % speed without PEXT, grasshoppers on 8x8
+  1 to 2.5 % slower. Conflicts with the reviewed state in the Makefile. Also run `git rm src/magic.h`. Draft of the message in `magics-commit-message.txt`.
+- [ ] `profile-build-variants.diff`: `make profile-build variants="xiangqi janggi"`. Conflicts with the
+  reviewed state in the Makefile.
+- [ ] `prefetch-final-keys.diff`: ataxx about +8 % speed, most other variants +2 to 5 %. Measure it on a second
+  CPU first. Conflicts with #1170 in do_move().
+- [ ] `checks-and-walls.diff`: missing evasions and false checkmates in custom variants with a king and walls, wrong
+  check counters with mobility regions, en passant next to hoppers. perft is 2 % slower, the search is not.
+  Conflicts with the reviewed state in test.py.
+- [ ] `pr-1056-rebased.diff`: rebase of #1056, checks of pseudo-royal pieces. First of the patches for issues.
+- [ ] `issues-764-908-990.diff`: invalid positions with pseudo-royal pieces, atomic duck, pure hoppers.
+- [ ] `issue-48.diff`: illegal pawn drop mates in the legal moves of pyffish.
+- [ ] `issue-1054.diff`: mate of pseudo-royal pieces on the last move of the n-move rule.
+- [ ] `issue-1044.diff`: cached king safety in variants with soldiers. Needs a match.
+- [ ] `issue-307.diff`: asymmetric evaluation on boards other than 8x8. Overlaps with finding 6, use only one of them.
+
 ## 1. Top findings
 | # | Category | Where | What and consequence | Status | Fix | When |
 |---|---|---|---|---|---|---|

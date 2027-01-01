@@ -1,0 +1,665 @@
+diff --git a/.github/workflows/clang-format.yml b/.github/workflows/clang-format.yml
+index 348f7f6..4e519d9 100644
+--- a/.github/workflows/clang-format.yml
++++ b/.github/workflows/clang-format.yml
+@@ -31,3 +31,3 @@ jobs:
+         run: |
+-          git ls-files -z '*.cpp' '*.h' ':!src/incbin' ':!src/magic.h' | xargs -0 clang-format -style=file -i
++          git ls-files -z '*.cpp' '*.h' ':!src/incbin' | xargs -0 clang-format -style=file -i
+           git diff --exit-code || { echo "::error::clang-format 20 needs to be run on this PR, see the diff in the log"; exit 1; }
+diff --git a/setup.py b/setup.py
+index 9e3229b..185fdb0 100644
+--- a/setup.py
++++ b/setup.py
+@@ -14,3 +14,3 @@ else:
+ 
+-args.extend(["-DLARGEBOARDS", "-DPRECOMPUTED_MAGICS", "-DNNUE_EMBEDDING_OFF", "-DNO_THREADS"])
++args.extend(["-DLARGEBOARDS", "-DNNUE_EMBEDDING_OFF", "-DNO_THREADS"])
+ 
+diff --git a/src/Makefile b/src/Makefile
+index f4e6057..da99eca 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -85,3 +85,3 @@ OTHER_SRCS = universal/entry_x86.cpp universal/entry_arm64.cpp universal/nnue_em
+ 
+-HEADERS = apiutil.h benchmark.h bitboard.h endgame.h engine.h evaluate.h history.h magic.h material.h misc.h movegen.h movepick.h \
++HEADERS = apiutil.h benchmark.h bitboard.h endgame.h engine.h evaluate.h history.h material.h misc.h movegen.h movepick.h \
+ 		nnue/network.h nnue/nnue_misc.h nnue/features/half_ka_v2_variants.h nnue/features/half_kp_shogi.h \
+@@ -144,3 +144,2 @@ VPATH = syzygy:nnue:nnue/features
+ largeboards = no
+-precomputedmagics = yes
+ nnue = no
+@@ -458,7 +457,2 @@ endif
+ 
+-# Disable precomputed magics when 64-bit PEXT is available
+-ifeq ($(pext),yes)
+-	precomputedmagics = no
+-endif
+-
+ ### ==========================================================================
+@@ -482,8 +476,4 @@ CXXFLAGS += -Wno-profile-instr-out-of-date
+ # Compile version with support for large board variants
+-# Use precomputed magics by default if pext is not available
+ ifneq ($(largeboards),no)
+ 	CXXFLAGS += -DLARGEBOARDS
+-	ifeq ($(precomputedmagics),yes)
+-		CXXFLAGS += -DPRECOMPUTED_MAGICS
+-	endif
+ endif
+@@ -1255,3 +1245,2 @@ config-sanity: $(load_net)
+ 	echo "largeboards: '$(largeboards)'" && \
+-	echo "precomputedmagics: '$(precomputedmagics)'" && \
+ 	echo "nnue: '$(nnue)'" && \
+diff --git a/src/Makefile_js b/src/Makefile_js
+index 36e4a46..b43039a 100644
+--- a/src/Makefile_js
++++ b/src/Makefile_js
+@@ -45,5 +45,4 @@ endif
+ # Compile version with support for large board variants
+-# Use precomputed magics by default
+ ifneq ($(largeboards),no)
+-	CXXFLAGS += -DLARGEBOARDS -DPRECOMPUTED_MAGICS -s TOTAL_MEMORY=32MB -s ALLOW_MEMORY_GROWTH=1 -s WASM_MEM_MAX=1GB
++	CXXFLAGS += -DLARGEBOARDS -s TOTAL_MEMORY=32MB -s ALLOW_MEMORY_GROWTH=1 -s WASM_MEM_MAX=1GB
+ endif
+diff --git a/src/bitboard.cpp b/src/bitboard.cpp
+index 0cb03a5..6a28d61 100644
+--- a/src/bitboard.cpp
++++ b/src/bitboard.cpp
+@@ -22,3 +22,2 @@
+ #include "bitboard.h"
+-#include "magic.h"
+ #include "misc.h"
+@@ -44,21 +43,3 @@ RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+ 
+-Magic RookMagicsH[SQUARE_NB];
+-Magic RookMagicsV[SQUARE_NB];
+-Magic BishopMagics[SQUARE_NB];
+-Magic CannonMagicsH[SQUARE_NB];
+-Magic CannonMagicsV[SQUARE_NB];
+-Magic LameDabbabaMagics[SQUARE_NB];
+-Magic HorseMagics[SQUARE_NB];
+-Magic ElephantMagics[SQUARE_NB];
+-Magic JanggiElephantMagics[SQUARE_NB];
+-Magic CannonDiagMagics[SQUARE_NB];
+-Magic NightriderMagics[SQUARE_NB];
+-Magic GrasshopperMagicsH[SQUARE_NB];
+-Magic GrasshopperMagicsV[SQUARE_NB];
+-Magic GrasshopperMagicsD[SQUARE_NB];
+-
+-Magic* magics[] = {BishopMagics,         RookMagicsH,       RookMagicsV,      CannonMagicsH,
+-                   CannonMagicsV,        LameDabbabaMagics, HorseMagics,      ElephantMagics,
+-                   JanggiElephantMagics, CannonDiagMagics,  NightriderMagics, GrasshopperMagicsH,
+-                   GrasshopperMagicsV,   GrasshopperMagicsD};
++Magic Magics[RIDER_TYPE_NB][SQUARE_NB];
+ 
+@@ -66,40 +47,2 @@ namespace {
+ 
+-// Some magics need to be split in order to reduce memory consumption.
+-// Otherwise on a 12x10 board they can be >100 MB.
+-// The tables are allocated at startup, so that a universal binary only
+-// takes memory for the build that is used.
+-struct AttackTables {
+-#ifdef LARGEBOARDS
+-    Bitboard RookTableH[0x11800];           // To store horizontal rook attacks
+-    Bitboard RookTableV[0x4800];            // To store vertical rook attacks
+-    Bitboard BishopTable[0x33C00];          // To store bishop attacks
+-    Bitboard CannonTableH[0x11800];         // To store horizontal cannon attacks
+-    Bitboard CannonTableV[0x4800];          // To store vertical cannon attacks
+-    Bitboard LameDabbabaTable[0x500];       // To store lame dabbaba attacks
+-    Bitboard HorseTable[0x500];             // To store horse attacks
+-    Bitboard ElephantTable[0x400];          // To store elephant attacks
+-    Bitboard JanggiElephantTable[0x1C000];  // To store janggi elephant attacks
+-    Bitboard CannonDiagTable[0x33C00];      // To store diagonal cannon attacks
+-    Bitboard NightriderTable[0x70200];      // To store nightrider attacks
+-    Bitboard GrasshopperTableH[0x11800];    // To store horizontal grasshopper attacks
+-    Bitboard GrasshopperTableV[0x4800];     // To store vertical grasshopper attacks
+-    Bitboard GrasshopperTableD[0x33C00];    // To store diagonal grasshopper attacks
+-#else
+-    Bitboard RookTableH[0xA00];            // To store horizontal rook attacks
+-    Bitboard RookTableV[0xA00];            // To store vertical rook attacks
+-    Bitboard BishopTable[0x1480];          // To store bishop attacks
+-    Bitboard CannonTableH[0xA00];          // To store horizontal cannon attacks
+-    Bitboard CannonTableV[0xA00];          // To store vertical cannon attacks
+-    Bitboard LameDabbabaTable[0x240];      // To store lame dabbaba attacks
+-    Bitboard HorseTable[0x240];            // To store horse attacks
+-    Bitboard ElephantTable[0x1A0];         // To store elephant attacks
+-    Bitboard JanggiElephantTable[0x5C00];  // To store janggi elephant attacks
+-    Bitboard CannonDiagTable[0x1480];      // To store diagonal cannon attacks
+-    Bitboard NightriderTable[0x1840];      // To store nightrider attacks
+-    Bitboard GrasshopperTableH[0xA00];     // To store horizontal grasshopper attacks
+-    Bitboard GrasshopperTableV[0xA00];     // To store vertical grasshopper attacks
+-    Bitboard GrasshopperTableD[0x1480];    // To store diagonal grasshopper attacks
+-#endif
+-};
+-
+ // Rider directions
+@@ -109,4 +52,10 @@ const std::map<Direction, int> BishopDirections{
+   {NORTH_EAST, 0}, {SOUTH_EAST, 0}, {SOUTH_WEST, 0}, {NORTH_WEST, 0}};
++const std::map<Direction, int> BishopDirectionsD{{NORTH_EAST, 0}, {SOUTH_WEST, 0}};
++const std::map<Direction, int> BishopDirectionsA{{NORTH_WEST, 0}, {SOUTH_EAST, 0}};
+ const std::map<Direction, int> LameDabbabaDirections{
+   {2 * NORTH, 0}, {2 * EAST, 0}, {2 * SOUTH, 0}, {2 * WEST, 0}};
++const std::map<Direction, int> HorseDirectionsL{
++  {NORTH + 2 * EAST, 0}, {2 * NORTH + WEST, 0}, {SOUTH + 2 * WEST, 0}, {2 * SOUTH + EAST, 0}};
++const std::map<Direction, int> HorseDirectionsR{
++  {2 * NORTH + EAST, 0}, {NORTH + 2 * WEST, 0}, {2 * SOUTH + WEST, 0}, {SOUTH + 2 * EAST, 0}};
+ const std::map<Direction, int> HorseDirections{
+@@ -116,10 +65,14 @@ const std::map<Direction, int> ElephantDirections{
+   {2 * NORTH_EAST, 0}, {2 * SOUTH_EAST, 0}, {2 * SOUTH_WEST, 0}, {2 * NORTH_WEST, 0}};
+-const std::map<Direction, int> JanggiElephantDirections{
+-  {NORTH + 2 * NORTH_EAST, 0}, {EAST + 2 * NORTH_EAST, 0},  {EAST + 2 * SOUTH_EAST, 0},
+-  {SOUTH + 2 * SOUTH_EAST, 0}, {SOUTH + 2 * SOUTH_WEST, 0}, {WEST + 2 * SOUTH_WEST, 0},
+-  {WEST + 2 * NORTH_WEST, 0},  {NORTH + 2 * NORTH_WEST, 0}};
++const std::map<Direction, int> JanggiElephantDirectionsH{{EAST + 2 * NORTH_EAST, 0},
++                                                         {EAST + 2 * SOUTH_EAST, 0},
++                                                         {WEST + 2 * SOUTH_WEST, 0},
++                                                         {WEST + 2 * NORTH_WEST, 0}};
++const std::map<Direction, int> JanggiElephantDirectionsV{{NORTH + 2 * NORTH_EAST, 0},
++                                                         {NORTH + 2 * NORTH_WEST, 0},
++                                                         {SOUTH + 2 * SOUTH_EAST, 0},
++                                                         {SOUTH + 2 * SOUTH_WEST, 0}};
+ const std::map<Direction, int> GrasshopperDirectionsV{{NORTH, 1}, {SOUTH, 1}};
+ const std::map<Direction, int> GrasshopperDirectionsH{{EAST, 1}, {WEST, 1}};
+-const std::map<Direction, int> GrasshopperDirectionsD{
+-  {NORTH_EAST, 1}, {SOUTH_EAST, 1}, {SOUTH_WEST, 1}, {NORTH_WEST, 1}};
++const std::map<Direction, int> GrasshopperDirectionsD{{NORTH_EAST, 1}, {SOUTH_WEST, 1}};
++const std::map<Direction, int> GrasshopperDirectionsA{{NORTH_WEST, 1}, {SOUTH_EAST, 1}};
+ 
+@@ -132,12 +85,42 @@ enum MovementType {
+ 
+-template<MovementType MT>
+-#ifdef PRECOMPUTED_MAGICS
+-void init_magics(Bitboard                        table[],
+-                 Magic                           magics[],
+-                 const std::map<Direction, int>& directions,
+-                 const Bitboard                  magicsInit[]);
++// Movements covered by each rider type. Every type has its own magics. The
++// number of table entries grows exponentially with the number of squares in the
++// mask, so riders with many of them are split into several types.
++struct Rider {
++    RiderType                       type;
++    MovementType                    movement;
++    const std::map<Direction, int>& directions;
++};
++
++const Rider Riders[] = {{RIDER_BISHOP, RIDER, BishopDirections},
++                        {RIDER_ROOK_H, RIDER, RookDirectionsH},
++                        {RIDER_ROOK_V, RIDER, RookDirectionsV},
++                        {RIDER_CANNON_H, HOPPER, RookDirectionsH},
++                        {RIDER_CANNON_V, HOPPER, RookDirectionsV},
++                        {RIDER_CANNON_D, HOPPER, BishopDirectionsD},
++                        {RIDER_CANNON_A, HOPPER, BishopDirectionsA},
++                        {RIDER_LAME_DABBABA, LAME_LEAPER, LameDabbabaDirections},
++                        {RIDER_HORSE, LAME_LEAPER, HorseDirections},
++                        {RIDER_ELEPHANT, LAME_LEAPER, ElephantDirections},
++                        {RIDER_JANGGI_ELEPHANT_H, LAME_LEAPER, JanggiElephantDirectionsH},
++                        {RIDER_JANGGI_ELEPHANT_V, LAME_LEAPER, JanggiElephantDirectionsV},
++                        {RIDER_NIGHTRIDER_L, RIDER, HorseDirectionsL},
++                        {RIDER_NIGHTRIDER_R, RIDER, HorseDirectionsR},
++                        {RIDER_GRASSHOPPER_H, HOPPER, GrasshopperDirectionsH},
++                        {RIDER_GRASSHOPPER_V, HOPPER, GrasshopperDirectionsV},
++                        {RIDER_GRASSHOPPER_D, HOPPER, GrasshopperDirectionsD},
++                        {RIDER_GRASSHOPPER_A, HOPPER, GrasshopperDirectionsA}};
++
++// Number of entries in the attack tables of all riders and squares
++#ifdef LARGEBOARDS
++constexpr size_t AttackTableSize = 0x80460;
+ #else
+-void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int>& directions);
++constexpr size_t AttackTableSize = 0x6D20;
+ #endif
+ 
++// Highest number of squares in a mask, reached by the bishop on a 12x10 board
++constexpr int MaxMaskSquares = 14;
++
++Bitboard* init_magics(const Rider& rider, Bitboard* table);
++
+ template<MovementType MT>
+@@ -180,2 +163,12 @@ Bitboard sliding_attack(const std::map<Direction, int>& directions,
+ 
++// Returns the squares that can block a rider or a hopper. The last square in
++// each direction is not included, since there is no square behind it.
++Bitboard rider_path(const std::map<Direction, int>& directions, Square s) {
++    Bitboard b = 0;
++    for (const auto& i : directions)
++        if (Bitboard ray = sliding_attack<RIDER>({{i.first, 0}}, s, 0))
++            b |= ray ^ (i.first > 0 ? msb(ray) : lsb(ray));
++    return b;
++}
++
+ Bitboard lame_leaper_path(Direction d, Square s) {
+@@ -269,34 +262,18 @@ void Bitboards::init_pieces() {
+                   modality == MODALITY_CAPTURE ? AttackRiderTypes[pt] : MoveRiderTypes[initial][pt];
+-                riderTypes = NO_RIDER;
+-                for (auto const& [d, limit] : pi->steps[initial][modality])
+-                {
+-                    if (limit && LameDabbabaDirections.find(d) != LameDabbabaDirections.end())
+-                        riderTypes |= RIDER_LAME_DABBABA;
+-                    if (limit && HorseDirections.find(d) != HorseDirections.end())
+-                        riderTypes |= RIDER_HORSE;
+-                    if (limit && ElephantDirections.find(d) != ElephantDirections.end())
+-                        riderTypes |= RIDER_ELEPHANT;
+-                    if (limit && JanggiElephantDirections.find(d) != JanggiElephantDirections.end())
+-                        riderTypes |= RIDER_JANGGI_ELEPHANT;
+-                }
+-                for (auto const& [d, limit] : pi->slider[initial][modality])
+-                {
+-                    if (BishopDirections.find(d) != BishopDirections.end())
+-                        riderTypes |= RIDER_BISHOP;
+-                    if (RookDirectionsH.find(d) != RookDirectionsH.end())
+-                        riderTypes |= RIDER_ROOK_H;
+-                    if (RookDirectionsV.find(d) != RookDirectionsV.end())
+-                        riderTypes |= RIDER_ROOK_V;
+-                    if (HorseDirections.find(d) != HorseDirections.end())
+-                        riderTypes |= RIDER_NIGHTRIDER;
+-                }
+-                for (auto const& [d, limit] : pi->hopper[initial][modality])
+-                {
+-                    if (RookDirectionsH.find(d) != RookDirectionsH.end())
+-                        riderTypes |= limit == 1 ? RIDER_GRASSHOPPER_H : RIDER_CANNON_H;
+-                    if (RookDirectionsV.find(d) != RookDirectionsV.end())
+-                        riderTypes |= limit == 1 ? RIDER_GRASSHOPPER_V : RIDER_CANNON_V;
+-                    if (BishopDirections.find(d) != BishopDirections.end())
+-                        riderTypes |= limit == 1 ? RIDER_GRASSHOPPER_D : RIDER_CANNON_DIAG;
+-                }
++                riderTypes      = NO_RIDER;
++                auto add_riders = [&](const std::map<Direction, int>& directions, auto covers) {
++                    for (auto const& [d, limit] : directions)
++                        for (const Rider& r : Riders)
++                            if (r.directions.count(d) && covers(r, limit))
++                                riderTypes |= r.type;
++                };
++                add_riders(pi->steps[initial][modality], [](const Rider& r, int limit) {
++                    return limit && r.movement == LAME_LEAPER;
++                });
++                add_riders(pi->slider[initial][modality],
++                           [](const Rider& r, int) { return r.movement == RIDER; });
++                add_riders(pi->hopper[initial][modality], [](const Rider& r, int limit) {
++                    return r.movement == HOPPER
++                        && (limit == 1) == bool(r.type & GRASSHOPPER_RIDERS);
++                });
+             }
+@@ -377,43 +354,10 @@ void Bitboards::init() {
+ 
+-    static AttackTables* const tables                               = new AttackTables;
+-    auto& [RookTableH, RookTableV, BishopTable, CannonTableH, CannonTableV, LameDabbabaTable,
+-           HorseTable, ElephantTable, JanggiElephantTable, CannonDiagTable, NightriderTable,
+-           GrasshopperTableH, GrasshopperTableV, GrasshopperTableD] = *tables;
+-
+-#ifdef PRECOMPUTED_MAGICS
+-    init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH, RookMagicHInit);
+-    init_magics<RIDER>(RookTableV, RookMagicsV, RookDirectionsV, RookMagicVInit);
+-    init_magics<RIDER>(BishopTable, BishopMagics, BishopDirections, BishopMagicInit);
+-    init_magics<HOPPER>(CannonTableH, CannonMagicsH, RookDirectionsH, CannonMagicHInit);
+-    init_magics<HOPPER>(CannonTableV, CannonMagicsV, RookDirectionsV, CannonMagicVInit);
+-    init_magics<LAME_LEAPER>(LameDabbabaTable, LameDabbabaMagics, LameDabbabaDirections,
+-                             LameDabbabaMagicInit);
+-    init_magics<LAME_LEAPER>(HorseTable, HorseMagics, HorseDirections, HorseMagicInit);
+-    init_magics<LAME_LEAPER>(ElephantTable, ElephantMagics, ElephantDirections, ElephantMagicInit);
+-    init_magics<LAME_LEAPER>(JanggiElephantTable, JanggiElephantMagics, JanggiElephantDirections,
+-                             JanggiElephantMagicInit);
+-    init_magics<HOPPER>(CannonDiagTable, CannonDiagMagics, BishopDirections, CannonDiagMagicInit);
+-    init_magics<RIDER>(NightriderTable, NightriderMagics, HorseDirections, NightriderMagicInit);
+-    init_magics<HOPPER>(GrasshopperTableH, GrasshopperMagicsH, GrasshopperDirectionsH,
+-                        GrasshopperMagicHInit);
+-    init_magics<HOPPER>(GrasshopperTableV, GrasshopperMagicsV, GrasshopperDirectionsV,
+-                        GrasshopperMagicVInit);
+-    init_magics<HOPPER>(GrasshopperTableD, GrasshopperMagicsD, GrasshopperDirectionsD,
+-                        GrasshopperMagicDInit);
+-#else
+-    init_magics<RIDER>(RookTableH, RookMagicsH, RookDirectionsH);
+-    init_magics<RIDER>(RookTableV, RookMagicsV, RookDirectionsV);
+-    init_magics<RIDER>(BishopTable, BishopMagics, BishopDirections);
+-    init_magics<HOPPER>(CannonTableH, CannonMagicsH, RookDirectionsH);
+-    init_magics<HOPPER>(CannonTableV, CannonMagicsV, RookDirectionsV);
+-    init_magics<LAME_LEAPER>(LameDabbabaTable, LameDabbabaMagics, LameDabbabaDirections);
+-    init_magics<LAME_LEAPER>(HorseTable, HorseMagics, HorseDirections);
+-    init_magics<LAME_LEAPER>(ElephantTable, ElephantMagics, ElephantDirections);
+-    init_magics<LAME_LEAPER>(JanggiElephantTable, JanggiElephantMagics, JanggiElephantDirections);
+-    init_magics<HOPPER>(CannonDiagTable, CannonDiagMagics, BishopDirections);
+-    init_magics<RIDER>(NightriderTable, NightriderMagics, HorseDirections);
+-    init_magics<HOPPER>(GrasshopperTableH, GrasshopperMagicsH, GrasshopperDirectionsH);
+-    init_magics<HOPPER>(GrasshopperTableV, GrasshopperMagicsV, GrasshopperDirectionsV);
+-    init_magics<HOPPER>(GrasshopperTableD, GrasshopperMagicsD, GrasshopperDirectionsD);
+-#endif
++    // The attack tables are allocated at startup, so that a universal binary only
++    // takes memory for the build that is used.
++    static Bitboard* const attackTable = new Bitboard[AttackTableSize];
++
++    Bitboard* table = attackTable;
++    for (const Rider& rider : Riders)
++        table = init_magics(rider, table);
++    assert(table == attackTable + AttackTableSize);
+ 
+@@ -440,4 +384,13 @@ namespace {
+ 
+-// init_magics() computes all rook and bishop attacks at startup. Magic
+-// bitboards are used to look up attacks of sliding pieces. As a reference see
++// attacks_reference() computes the attacks of a rider step by step
++
++Bitboard attacks_reference(const Rider& rider, Square s, Bitboard occupied) {
++    return rider.movement == LAME_LEAPER ? lame_leaper_attack(rider.directions, s, occupied)
++         : rider.movement == HOPPER      ? sliding_attack<HOPPER>(rider.directions, s, occupied)
++                                         : sliding_attack<RIDER>(rider.directions, s, occupied);
++}
++
++// init_magics() computes all attacks of a rider type at startup and returns the
++// end of the used part of the table. Magic bitboards are used to look up attacks
++// of pieces that can be blocked. As a reference see
+ // www.chessprogramming.org/Magic_Bitboards. In particular, here we use the so
+@@ -445,27 +398,19 @@ namespace {
+ 
+-template<MovementType MT>
+-#ifdef PRECOMPUTED_MAGICS
+-void init_magics(Bitboard                        table[],
+-                 Magic                           magics[],
+-                 const std::map<Direction, int>& directions,
+-                 const Bitboard                  magicsInit[]) {
+-#else
+-void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int>& directions) {
+-#endif
++Bitboard* init_magics(const Rider& rider, Bitboard* table) {
++
++    Magic* magics = Magics[rider_index(rider.type)];
+ 
+     // Optimal PRNG seeds to pick the correct magics in the shortest time
+-#ifndef PRECOMPUTED_MAGICS
+-    #ifdef LARGEBOARDS
+-    int seeds[][RANK_NB] = {{734, 10316, 55013, 32803, 12281, 15100, 16645, 255, 346, 89123},
+-                            {734, 10316, 55013, 32803, 12281, 15100, 16645, 255, 346, 89123}};
+-    #else
+-    int seeds[][RANK_NB] = {{8977, 44560, 54343, 38998, 5731, 95205, 104912, 17020},
+-                            {728, 10316, 55013, 32803, 12281, 15100, 16645, 255}};
+-    #endif
++#ifdef LARGEBOARDS
++    constexpr int seeds[RANK_NB] = {9483, 1053, 12957, 4862, 19412, 6503, 21281, 4117, 9092, 22651};
++#elif defined(IS_64BIT)
++    constexpr int seeds[RANK_NB] = {26130, 145093, 123910, 131539, 112513, 94034, 129553, 72285};
++#else
++    constexpr int seeds[RANK_NB] = {9102, 2, 24769, 12371, 13846, 27974, 15150, 16174};
+ #endif
+ 
+-    Bitboard* occupancy = new Bitboard[1 << (FILE_NB + RANK_NB - 4)];
+-    Bitboard* reference = new Bitboard[1 << (FILE_NB + RANK_NB - 4)];
+-    Bitboard  edges, b;
+-    int*      epoch = new int[1 << (FILE_NB + RANK_NB - 4)]();
++    Bitboard* occupancy = new Bitboard[1 << MaxMaskSquares];
++    Bitboard* reference = new Bitboard[1 << MaxMaskSquares];
++    Bitboard  b;
++    int*      epoch = new int[1 << MaxMaskSquares]();
+     int       cnt = 0, size = 0;
+@@ -474,21 +419,19 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+     {
+-        // Board edges are not considered in the relevant occupancies
+-        edges = ((Rank1BB | rank_bb(RANK_MAX)) & ~rank_bb(s))
+-              | ((FileABB | file_bb(FILE_MAX)) & ~file_bb(s));
+-
+-        // Given a square 's', the mask is the bitboard of sliding attacks from
+-        // 's' computed on an empty board. The index must be big enough to contain
++        // Given a square 's', the mask is the bitboard of the squares that can
++        // block an attack from 's'. The index must be big enough to contain
+         // all the attacks for each possible subset of the mask and so is 2 power
+         // the number of 1s of the mask. Hence we deduce the size of the shift to
+-        // apply to the 64 or 32 bits word to get the index.
++        // apply to the 64 or 32 bits word to get the index. The mask can be empty,
++        // e.g., for the anti-diagonal of a corner, and shifting by the full width
++        // is undefined.
+         Magic& m = magics[s];
+         // The mask for hoppers is unlimited distance, even if the hopper is limited distance (e.g., grasshopper)
+-        m.mask = (MT == LAME_LEAPER               ? lame_leaper_path(directions, s)
+-                  : sliding_attack < MT == HOPPER ? HOPPER_RANGE
+-                                                  : MT > (directions, s, 0))
+-               & ~edges;
++        m.mask = rider.movement == LAME_LEAPER ? lame_leaper_path(rider.directions, s)
++                                               : rider_path(rider.directions, s);
++        assert(popcount(m.mask) <= MaxMaskSquares);
+ #ifdef LARGEBOARDS
+-        m.shift = 128 - popcount(m.mask);
++        m.shift =
++          HasPext ? popcount(Bitboard(uint64_t(m.mask))) : 64 - std::max(popcount(m.mask), 1);
+ #else
+-        m.shift = (Is64Bit ? 64 : 32) - popcount(m.mask);
++        m.shift = (Is64Bit ? 64 : 32) - std::max(popcount(m.mask), 1);
+ #endif
+@@ -505,7 +448,6 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+             occupancy[size] = b;
+-            reference[size] = MT == LAME_LEAPER ? lame_leaper_attack(directions, s, b)
+-                                                : sliding_attack<MT>(directions, s, b);
++            reference[size] = attacks_reference(rider, s, b);
+ 
+             if (HasPext)
+-                m.attacks[pext(b, m.mask)] = reference[size];
++                m.attacks[m.index(b)] = reference[size];
+ 
+@@ -518,5 +460,10 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+ 
+-#ifndef PRECOMPUTED_MAGICS
+-        PRNG rng(seeds[Is64Bit][rank_of(s)]);
+-#endif
++        // Start with the magic of a previous rider if it has the same mask (e.g.,
++        // cannon and rook), since it is usually valid for both.
++        m.magic = 0;
++        for (const auto& other : Magics)
++            if (other[s].mask == m.mask)
++                m.magic = other[s].magic;
++
++        PRNG rng(seeds[rank_of(s)]);
+ 
+@@ -524,17 +471,4 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+         // until we find the one that passes the verification test.
+-        for (int i = 0; i < size;)
++        for (int i = 0;;)
+         {
+-            for (m.magic = 0; popcount((m.magic * m.mask) >> (SQUARE_NB - FILE_NB)) < FILE_NB - 2;)
+-            {
+-#ifdef LARGEBOARDS
+-    #ifdef PRECOMPUTED_MAGICS
+-                m.magic = magicsInit[s];
+-    #else
+-                m.magic = (rng.sparse_rand<Bitboard>() << 64) ^ rng.sparse_rand<Bitboard>();
+-    #endif
+-#else
+-                m.magic = rng.sparse_rand<Bitboard>();
+-#endif
+-            }
+-
+             // A good magic must map every possible occupancy to an index that
+@@ -557,2 +491,12 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+             }
++
++            if (i == size)
++                break;
++
++#ifdef LARGEBOARDS
++            // The lower half of a candidate is the upper half of the next one
++            m.magic = (m.magic << 64) | rng.sparse_rand<Bitboard>();
++#else
++            m.magic = rng.sparse_rand<Bitboard>();
++#endif
+         }
+@@ -563,2 +507,4 @@ void init_magics(Bitboard table[], Magic magics[], const std::map<Direction, int
+     delete[] epoch;
++
++    return magics[SQ_MAX].attacks + size;
+ }
+diff --git a/src/bitboard.h b/src/bitboard.h
+index 3a1007c..23e8e34 100644
+--- a/src/bitboard.h
++++ b/src/bitboard.h
+@@ -117,6 +117,2 @@ extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
+ 
+-#ifdef LARGEBOARDS
+-int popcount(Bitboard b);  // required for 128 bit pext
+-#endif
+-
+ /// Magic holds all magic bitboards relevant data for a single square
+@@ -128,14 +124,22 @@ struct Magic {
+ 
+-    // Compute the attack's index using the 'magic bitboards' approach
++    // Compute the attack's index using the 'magic bitboards' approach. On large
++    // boards both halves of the occupancy are multiplied by half of the magic,
++    // or extracted with pext and concatenated.
+     unsigned index(Bitboard occupied) const {
+ 
++#ifdef LARGEBOARDS
++        const uint64_t lo = uint64_t(occupied), hi = uint64_t(occupied >> 64);
++        const uint64_t maskLo = uint64_t(mask), maskHi = uint64_t(mask >> 64);
++
+         if (HasPext)
+-            return unsigned(pext(occupied, mask));
++            return unsigned(pext(lo, maskLo) | (uint64_t(pext(hi, maskHi)) << shift));
+ 
+-#ifdef LARGEBOARDS
+-        return unsigned(((occupied & mask) * magic) >> shift);
++        return unsigned(((lo & maskLo) * uint64_t(magic) ^ (hi & maskHi) * uint64_t(magic >> 64))
++                        >> shift);
+ #else
++        if (HasPext)
++            return unsigned(pext(occupied, mask));
++
+         if (Is64Bit)
+             return unsigned(((occupied & mask) * magic) >> shift);
+-#endif
+ 
+@@ -144,2 +148,3 @@ struct Magic {
+         return (lo * unsigned(magic) ^ hi * unsigned(magic >> 32)) >> shift;
++#endif
+     }
+@@ -147,18 +152,3 @@ struct Magic {
+ 
+-extern Magic RookMagicsH[SQUARE_NB];
+-extern Magic RookMagicsV[SQUARE_NB];
+-extern Magic BishopMagics[SQUARE_NB];
+-extern Magic CannonMagicsH[SQUARE_NB];
+-extern Magic CannonMagicsV[SQUARE_NB];
+-extern Magic LameDabbabaMagics[SQUARE_NB];
+-extern Magic HorseMagics[SQUARE_NB];
+-extern Magic ElephantMagics[SQUARE_NB];
+-extern Magic JanggiElephantMagics[SQUARE_NB];
+-extern Magic CannonDiagMagics[SQUARE_NB];
+-extern Magic NightriderMagics[SQUARE_NB];
+-extern Magic GrasshopperMagicsH[SQUARE_NB];
+-extern Magic GrasshopperMagicsV[SQUARE_NB];
+-extern Magic GrasshopperMagicsD[SQUARE_NB];
+-
+-extern Magic* magics[];
++extern Magic Magics[RIDER_TYPE_NB][SQUARE_NB];
+ 
+@@ -410,2 +400,10 @@ inline int edge_distance(Rank r, Rank maxRank = RANK_8) { return std::min(r, Ran
+ 
++inline Square    lsb(Bitboard b);
++inline PieceType lsb(PieceSet ps);
++
++constexpr int rider_index(RiderType r) { return r & 1 ? 0 : 1 + rider_index(RiderType(r >> 1)); }
++
++/// rider_attacks_bb() returns the attacks of a rider type, or the union of the
++/// attacks if the type consists of several lines (e.g., RIDER_NIGHTRIDER).
++
+ template<RiderType R>
+@@ -413,21 +411,13 @@ inline Bitboard rider_attacks_bb(Square s, Bitboard occupied) {
+ 
+-    static_assert(R != NO_RIDER && !(R & (R - 1)));  // exactly one bit
+-    const Magic& m = R == RIDER_ROOK_H          ? RookMagicsH[s]
+-                   : R == RIDER_ROOK_V          ? RookMagicsV[s]
+-                   : R == RIDER_CANNON_H        ? CannonMagicsH[s]
+-                   : R == RIDER_CANNON_V        ? CannonMagicsV[s]
+-                   : R == RIDER_LAME_DABBABA    ? LameDabbabaMagics[s]
+-                   : R == RIDER_HORSE           ? HorseMagics[s]
+-                   : R == RIDER_ELEPHANT        ? ElephantMagics[s]
+-                   : R == RIDER_JANGGI_ELEPHANT ? JanggiElephantMagics[s]
+-                   : R == RIDER_CANNON_DIAG     ? CannonDiagMagics[s]
+-                   : R == RIDER_NIGHTRIDER      ? NightriderMagics[s]
+-                   : R == RIDER_GRASSHOPPER_H   ? GrasshopperMagicsH[s]
+-                   : R == RIDER_GRASSHOPPER_V   ? GrasshopperMagicsV[s]
+-                   : R == RIDER_GRASSHOPPER_D   ? GrasshopperMagicsD[s]
+-                                                : BishopMagics[s];
+-    return m.attacks[m.index(occupied)];
+-}
++    static_assert(R != NO_RIDER);
++    constexpr RiderType First = R & ~(R - 1);
++    constexpr RiderType Rest  = R & ~First;
++    constexpr int       Idx   = rider_index(First);
+ 
+-inline Square lsb(Bitboard b);
++    const Magic& m = Magics[Idx][s];
++    if constexpr (Rest != NO_RIDER)
++        return m.attacks[m.index(occupied)] | rider_attacks_bb<Rest>(s, occupied);
++    else
++        return m.attacks[m.index(occupied)];
++}
+ 
+@@ -435,4 +425,4 @@ inline Bitboard rider_attacks_bb(RiderType R, Square s, Bitboard occupied) {
+ 
+-    assert(R != NO_RIDER && !(R & (R - 1)));  // exactly one bit
+-    const Magic& m = magics[lsb(R)][s];       // re-use Bitboard lsb for riders
++    assert(R != NO_RIDER && !(R & (R - 1)));       // exactly one bit
++    const Magic& m = Magics[lsb(PieceSet(R))][s];  // re-use piece set lsb for riders
+     return m.attacks[m.index(occupied)];
+diff --git a/src/types.h b/src/types.h
+index 4105aa8..1f16c11 100644
+--- a/src/types.h
++++ b/src/types.h
+@@ -85,8 +85,3 @@
+         #include <immintrin.h>  // Header for _pext_u64() intrinsic
+-        #ifdef LARGEBOARDS
+-            #define pext(b, m) \
+-                (_pext_u64(b, m) ^ (_pext_u64(b >> 64, m >> 64) << popcount((m << 64) >> 64)))
+-        #else
+-            #define pext(b, m) _pext_u64(b, m)
+-        #endif
++        #define pext(b, m) _pext_u64(b, m)
+     #else
+@@ -584,23 +579,33 @@ enum PieceSet : uint64_t {
+ enum RiderType : int {
+-    NO_RIDER              = 0,
+-    RIDER_BISHOP          = 1 << 0,
+-    RIDER_ROOK_H          = 1 << 1,
+-    RIDER_ROOK_V          = 1 << 2,
+-    RIDER_CANNON_H        = 1 << 3,
+-    RIDER_CANNON_V        = 1 << 4,
+-    RIDER_LAME_DABBABA    = 1 << 5,
+-    RIDER_HORSE           = 1 << 6,
+-    RIDER_ELEPHANT        = 1 << 7,
+-    RIDER_JANGGI_ELEPHANT = 1 << 8,
+-    RIDER_CANNON_DIAG     = 1 << 9,
+-    RIDER_NIGHTRIDER      = 1 << 10,
+-    RIDER_GRASSHOPPER_H   = 1 << 11,
+-    RIDER_GRASSHOPPER_V   = 1 << 12,
+-    RIDER_GRASSHOPPER_D   = 1 << 13,
+-    HOPPING_RIDERS = RIDER_CANNON_H | RIDER_CANNON_V | RIDER_CANNON_DIAG | RIDER_GRASSHOPPER_H
+-                   | RIDER_GRASSHOPPER_V | RIDER_GRASSHOPPER_D,
++    NO_RIDER                = 0,
++    RIDER_BISHOP            = 1 << 0,
++    RIDER_ROOK_H            = 1 << 1,
++    RIDER_ROOK_V            = 1 << 2,
++    RIDER_CANNON_H          = 1 << 3,
++    RIDER_CANNON_V          = 1 << 4,
++    RIDER_LAME_DABBABA      = 1 << 5,
++    RIDER_HORSE             = 1 << 6,
++    RIDER_ELEPHANT          = 1 << 7,
++    RIDER_JANGGI_ELEPHANT_H = 1 << 8,
++    RIDER_JANGGI_ELEPHANT_V = 1 << 9,
++    RIDER_CANNON_D          = 1 << 10,
++    RIDER_CANNON_A          = 1 << 11,
++    RIDER_NIGHTRIDER_L      = 1 << 12,
++    RIDER_NIGHTRIDER_R      = 1 << 13,
++    RIDER_GRASSHOPPER_H     = 1 << 14,
++    RIDER_GRASSHOPPER_V     = 1 << 15,
++    RIDER_GRASSHOPPER_D     = 1 << 16,
++    RIDER_GRASSHOPPER_A     = 1 << 17,
++    RIDER_TYPE_NB           = 18,
++
++    RIDER_JANGGI_ELEPHANT = RIDER_JANGGI_ELEPHANT_H | RIDER_JANGGI_ELEPHANT_V,
++    RIDER_CANNON_DIAG     = RIDER_CANNON_D | RIDER_CANNON_A,
++    RIDER_NIGHTRIDER      = RIDER_NIGHTRIDER_L | RIDER_NIGHTRIDER_R,
++
++    GRASSHOPPER_RIDERS =
++      RIDER_GRASSHOPPER_H | RIDER_GRASSHOPPER_V | RIDER_GRASSHOPPER_D | RIDER_GRASSHOPPER_A,
++    HOPPING_RIDERS      = RIDER_CANNON_H | RIDER_CANNON_V | RIDER_CANNON_DIAG | GRASSHOPPER_RIDERS,
+     LAME_LEAPERS        = RIDER_LAME_DABBABA | RIDER_HORSE | RIDER_ELEPHANT | RIDER_JANGGI_ELEPHANT,
+-    ASYMMETRICAL_RIDERS = RIDER_HORSE | RIDER_JANGGI_ELEPHANT | RIDER_GRASSHOPPER_H
+-                        | RIDER_GRASSHOPPER_V | RIDER_GRASSHOPPER_D,
+-    NON_SLIDING_RIDERS = HOPPING_RIDERS | LAME_LEAPERS | RIDER_NIGHTRIDER,
++    ASYMMETRICAL_RIDERS = RIDER_HORSE | RIDER_JANGGI_ELEPHANT | GRASSHOPPER_RIDERS,
++    NON_SLIDING_RIDERS  = HOPPING_RIDERS | LAME_LEAPERS | RIDER_NIGHTRIDER,
+ };
