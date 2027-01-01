@@ -23,6 +23,7 @@
 #include "partner.h"
 #include "thread.h"
 #include "uci.h"
+#include "xboard.h"
 
 namespace Stockfish {
 
@@ -104,20 +105,21 @@ void PartnerHandler::parse_ptell(std::istringstream& is, const Position& pos) {
     else if (token == "go")
     {
         sitRequested = false;
-        Threads.stop = true;
+        if (XBoard::stateMachine->moveAfterSearch)
+            Threads.stop = true;
     }
     else if (token == "move")
     {
         if (is >> token)
         {
-            // if the given move is valid and we can still abort the search, play it
+            // if the given move is valid and we can still abort the search for our move, play it
             Move move = UCI::to_move(pos, token);
-            if (move && !Threads.abort.exchange(true))
+            if (move && XBoard::stateMachine->moveAfterSearch && !Threads.abort.exchange(true))
                 moveRequested = move;
             else
                 ptell<HUMAN>("sorry, not possible");
         }
-        else
+        else if (XBoard::stateMachine->moveAfterSearch)
             // Move immediately on request
             Threads.stop = true;
     }
@@ -140,6 +142,7 @@ void PartnerHandler::parse_ptell(std::istringstream& is, const Position& pos) {
     {
         partnerDead  = false;
         sitRequested = false;
+        fast         = false;
         ptell<HUMAN>("I play normally again");
     }
     else if (token == "time")
