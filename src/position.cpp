@@ -2009,7 +2009,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
         // Remove castling rights from opponent on the same side if oppositeCastling
         if ((var->oppositeCastling) && (type_of(m) == CASTLING))
         {
-            bool kingSide = to > from;
+            bool kingSide = to_sq(m) > from;
             st->castlingRights &= ~(~us & (kingSide ? KING_SIDE : QUEEN_SIDE));
         }
         k ^= Zobrist::castling[st->castlingRights];
@@ -2406,7 +2406,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
 
     // Add gated wall square
     // if wallOrMove, only actually place the wall if they gave up their move
-    if (walling() && (!var->wallOrMove || (from == to)))
+    if (walling() && (!var->wallOrMove || (from == to_sq(m))))
     {
         // Reset wall squares for duck walling
         if (walling_rule() == DUCK)
