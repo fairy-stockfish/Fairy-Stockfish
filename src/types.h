@@ -1201,7 +1201,8 @@ class Move {
                       & SQUARE_BIT_MASK);
     }
 
-    // Whether the moves are the same apart from the gating square
+    // Whether the moves are the same apart from the gating square, or from the
+    // piece type in hand for drops
     constexpr bool equal_except_gate(const Move& m) const {
         return (data ^ m.data) % (1U << (2 * SQUARE_BITS + MOVE_TYPE_BITS + PIECE_TYPE_BITS)) == 0;
     }
