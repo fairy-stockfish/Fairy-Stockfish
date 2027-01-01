@@ -661,7 +661,7 @@ describe('board.moveStack()', function () {
   });
   it("it keeps non-960 castling notation when later moves obscure it (issue #911)", () => {
     // After castling, the rook returns to the king's origin square e8 and the king
-    // vacates g8, which used to flip the rendered castling move to 960 notation e8h8.
+    // vacates g8; the rendered castling move must not turn into 960 notation e8h8.
     let board = new ffish.Board("chess");
     const chessMoves = "e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 d2d3 e8g8 c1g5 f8e8 b1c3 g8h8 a2a3";
     board.pushMoves(chessMoves);

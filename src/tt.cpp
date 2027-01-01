@@ -36,14 +36,14 @@ namespace Stockfish {
 TranspositionTable TT;  // Our global transposition table
 
 
-// TTEntry struct is the 10 bytes transposition table entry, defined as:
+// TTEntry struct is the 12 bytes transposition table entry, defined as:
 //
 // key        16 bit
 // depth       8 bit
 // pv node     1 bit
 // bound type  2 bit
 // generation  5 bit
-// move       16 bit
+// move       32 bit
 // value      16 bit
 // evaluation 16 bit
 //

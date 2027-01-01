@@ -24,7 +24,7 @@ send "setoption name UCI_Chess960 value $chess960\n"
 send "setoption name UCI_Variant value $var\n"
 send "position $pos\ngo perft $depth\n"
 expect {
-  "Nodes searched? $result" {}
+  "Nodes searched? $result\r" {}
   timeout {puts "TIMEOUT: Expected $result nodes"; exit 1}
   eof {puts "EOF: Stockfish crashed"; exit 2}
 }

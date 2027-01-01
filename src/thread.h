@@ -119,9 +119,8 @@ class ThreadPool {
     ThreadPool() {}
 
     // The pool is a global object, so this runs from exit(), possibly on a
-    // search thread (fatal errors) or in a forked child of the bindings, where
-    // the threads cannot be joined. destroy() at the end of main() joins them;
-    // whatever is left here is leaked, as on master.
+    // search thread (fatal errors), where the threads cannot be joined.
+    // destroy() at the end of main() joins them; whatever is left is leaked.
     ~ThreadPool() {
         for (auto& th : threads)
             (void) th.release();
@@ -158,7 +157,7 @@ class ThreadPool {
 
 
     std::atomic_bool stop, increaseDepth;
-    std::atomic_bool abort, sit;
+    std::atomic_bool abort;
 
     auto cbegin() const noexcept { return threads.cbegin(); }
     auto begin() noexcept { return threads.begin(); }

@@ -535,7 +535,6 @@ enum PieceType {
     CUSTOM_PIECES_ROYAL = CUSTOM_PIECES_END,
     CUSTOM_PIECES_NB    = CUSTOM_PIECES_END - CUSTOM_PIECES + 1,
     FAIRY_PIECES        = QUEEN + 1,
-    FAIRY_PIECES_END    = CUSTOM_PIECES - 1,
     ALL_PIECES          = 0,
 };
 static_assert(KING < PIECE_TYPE_NB, "KING exceeds PIECE_TYPE_NB.");
@@ -622,12 +621,11 @@ enum : int {
     DEPTH_QS = 0,
     // For transposition table entries where no searching at all was done
     // (whether regular or qsearch) we use DEPTH_UNSEARCHED, which should thus
-    // compare lower than any quiescence or regular depth. DEPTH_ENTRY_OFFSET
-    // is used only for the transposition table entry occupancy check (see tt.cpp),
+    // compare lower than any quiescence or regular depth. DEPTH_NONE is used
+    // for the transposition table entry occupancy check (see tt.cpp),
     // and should thus be lower than DEPTH_UNSEARCHED.
-    DEPTH_UNSEARCHED   = -2,
-    DEPTH_NONE         = -3,
-    DEPTH_ENTRY_OFFSET = DEPTH_NONE,
+    DEPTH_UNSEARCHED = -2,
+    DEPTH_NONE       = -3,
     // Fairy-Stockfish: only recaptures in deep quiescence search, and a
     // safeguard against too deep recursions in quiescence search
     DEPTH_QS_RECAPTURES = -5,
@@ -834,8 +832,6 @@ enum Square : int {
     SQUARE_BIT_MASK = 63,
     #endif
     SQ_MAX          = SQUARE_NB - 1,
-    SQUARE_NB_CHESS = 64,
-    SQUARE_NB_SHOGI = 81,
 };
 // clang-format on
 

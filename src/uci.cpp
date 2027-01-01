@@ -272,7 +272,7 @@ void UCIEngine::bench(istream& args) {
         {
             engine->search_clear();
             elapsed = now();
-        }  // Search::clear() may take a while
+        }  // search_clear() may take a while
     }
 
     elapsed = now() - elapsed + 1;  // Ensure positivity to avoid a 'divide by zero'
@@ -531,33 +531,22 @@ static void load(istringstream& is, bool check = false) {
     }
 }
 
-// Waits for a command from the stdin, parses it, and then calls the appropriate
-// function. It also intercepts an end-of-file (EOF) indication from the stdin to ensure a
-// graceful exit if the GUI dies unexpectedly. When called with some command-line arguments,
-// like running 'bench', the function returns immediately after the command is executed.
-// In addition to the UCI ones, some additional debug commands are also supported.
 void print_numa_config_information(const Engine& engine) {
     auto cfgStr = engine.get_numa_config_as_string();
     sync_cout << "info string Available Processors: " << cfgStr << sync_endl;
 }
 
 void print_thread_binding_information(const Engine& engine) {
-    auto boundThreadsByNode = engine.get_bound_thread_count_by_numa_node();
-    if (!boundThreadsByNode.empty())
-    {
-        sync_cout << "info string NUMA Node Thread Binding: ";
-        bool isFirst = true;
-        for (auto&& [current, total] : boundThreadsByNode)
-        {
-            if (!isFirst)
-                std::cout << ":";
-            std::cout << current << "/" << total;
-            isFirst = false;
-        }
-        std::cout << sync_endl;
-    }
+    const std::string binding = engine.thread_binding_information_as_string();
+    if (!binding.empty())
+        sync_cout << "info string NUMA Node Thread Binding: " << binding << sync_endl;
 }
 
+// Waits for a command from the stdin, parses it, and then calls the appropriate
+// function. It also intercepts an end-of-file (EOF) indication from the stdin to ensure a
+// graceful exit if the GUI dies unexpectedly. When called with some command-line arguments,
+// like running 'bench', the function returns immediately after the command is executed.
+// In addition to the UCI ones, some additional debug commands are also supported.
 bool UCIEngine::loop(BoardSizes::State& state) {
 
     Position& pos = engine->position();

@@ -323,7 +323,7 @@ void Search::Worker::start_searching() {
 
     Worker* bestThread = this;
 
-    // Not with a strength limit, as on master. Skill rounds fractional levels randomly,
+    // Not with a strength limit. Skill rounds fractional levels randomly,
     // so it could disagree with the Skill of the search.
     bool limitStrength = options["Skill Level"].as_double() < 20 || options["UCI_LimitStrength"];
 
@@ -883,16 +883,6 @@ bool Search::Worker::iterative_deepening() {
 
     return uciPvSent;
 }
-
-// Resets search state to its initial value. Kept as a free function since
-// Fairy-Stockfish still uses the global thread pool, TT and options.
-void Search::clear() {
-    Threads.main_thread()->wait_for_search_finished();
-    TT.clear(Threads);
-    Threads.clear();
-    Tablebases::init(Options["SyzygyPath"]);  // Free mapped files
-}
-
 
 void Search::Worker::do_move(Position& pos, const Move move, StateInfo& st, Stack* const ss) {
     do_move(pos, move, st, pos.gives_check(move), ss);

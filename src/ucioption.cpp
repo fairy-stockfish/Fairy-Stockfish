@@ -101,7 +101,6 @@ static void on_numa_policy(const Option& o) {
     print_thread_binding_information(*mainEngine);
 }
 static void on_tb_path(const Option& o) { Tablebases::init(o); }
-// The bindings use the options without an engine instance
 static void load_networks() {
     if (mainEngine)
         mainEngine->load_networks();
@@ -371,15 +370,6 @@ Option::Option(double v, int minv, int maxv, OnChange f) :
     max(maxv),
     on_change(f) {
     defaultValue = currentValue = std::to_string(v);
-}
-
-Option::Option(const char* v, const char* cur, OnChange f) :
-    type("combo"),
-    min(0),
-    max(0),
-    on_change(f) {
-    defaultValue = v;
-    currentValue = cur;
 }
 
 // Spin values are accepted if strtod() parses them (see value_in_range()), so read

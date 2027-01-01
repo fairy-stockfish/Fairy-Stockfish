@@ -464,7 +464,6 @@ class TestPyffish(unittest.TestCase):
         self.assertEqual(result, SHOGUN)
 
     def test_unknown_variant(self):
-        # unknown variant names used to crash with a segmentation fault
         variant = "nonexistentvariant"
         calls = [
             lambda: sf.start_fen(variant),
@@ -1537,7 +1536,6 @@ class TestPyffish(unittest.TestCase):
                 self.assertEqual(sf.validate_fen(fen, variant), sf.FEN_OK)
 
     def test_validate_fen_out_of_bounds(self):
-        # inputs that used to access memory outside of the board
         cases = (
             # empty squares overshooting the rank
             ("shogi", "lnsgkgsnl/1r5b14ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL[-] w 0 1", -8),

@@ -75,7 +75,6 @@ class Option {
     Option(OnChange = nullptr);
     Option(bool v, OnChange = nullptr);
     Option(const char* v, OnChange = nullptr);
-    Option(const char* v, const char* cur, OnChange = nullptr);
     Option(const char* v, const std::vector<std::string>& variants, OnChange = nullptr);
     Option(double v, int minv, int maxv, OnChange = nullptr);
 
@@ -104,7 +103,6 @@ class Option {
 };
 
 void        init(OptionsMap&);
-int         to_cp(Value v);
 std::string value(Value v);
 std::string square(const Position& pos, Square s);
 std::string dropped_piece(const Position& pos, Move m);

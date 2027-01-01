@@ -354,7 +354,6 @@ class Position {
     int             counting_ply(int countStarted) const;
     int             rule50_count() const;
     Score           psq_score() const;
-    Value           psq_eg_stm() const;
     Value           non_pawn_material(Color c) const;
     Value           non_pawn_material() const;
     Bitboard        fog_area() const;
@@ -1391,8 +1390,6 @@ inline Key Position::pawn_key() const { return st->pawnKey; }
 inline Key Position::history_pawn_key() const { return st->pawnKey ^ st->lowPieceKey; }
 
 inline Score Position::psq_score() const { return psq; }
-
-inline Value Position::psq_eg_stm() const { return (sideToMove == WHITE ? 1 : -1) * eg_value(psq); }
 
 inline Key Position::minor_piece_key() const { return st->minorPieceKey; }
 

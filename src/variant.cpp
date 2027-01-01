@@ -2006,7 +2006,7 @@ Variant* Variant::conclude() {
     if (!doubleStepRegion[WHITE] && !doubleStepRegion[BLACK])
         doubleStep = false;
 
-    // Board mask. Variants might be initialized before bitboards, so do not use BoardSizeBB.
+    // Board mask
     boardBB = 0;
     for (File f = FILE_A; f <= maxFile && f < FILE_NB; ++f)
         boardBB |= file_bb(f);

@@ -62,9 +62,6 @@ using UCI::OptionsMap;
 
 namespace Search {
 
-// Reset all search state, usually before a new game
-void clear();
-
 struct RootPVMoves: public std::vector<Move> {
     RootPVMoves() { reserve(MAX_PLY); }
 };
@@ -330,8 +327,8 @@ class Worker {
     CapturePieceToHistory           captureHistory;
     CorrectionHistory<Continuation> continuationCorrectionHistory;
 
-    // Used by the classical evaluation for lazy evaluation and optimism
-    // Best value of the last root search, used by the lazy classical evaluation
+    // Used by the classical evaluation: best value of the last root search
+    // (lazy evaluation) and optimism
     Value lastBestValue = VALUE_ZERO;
     Value optimism[COLOR_NB];
 

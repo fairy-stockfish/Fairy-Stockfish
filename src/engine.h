@@ -113,7 +113,7 @@ class Engine {
     std::string                            thread_binding_information_as_string() const;
 
     // Fairy-Stockfish: direct access to the game state for the XBoard
-    // state machine and the bindings
+    // state machine
     Position&     position() { return pos; }
     StateListPtr& state_list() { return states; }
 
@@ -135,7 +135,7 @@ class Engine {
     std::function<void(std::string_view)> onVerifyNetworks;
 };
 
-// The engine instance created by the UCI loop or the bindings,
+// The engine instance created by the UCI loop,
 // used by option callbacks that need to resize threads or the hash
 extern Engine* mainEngine;
 
