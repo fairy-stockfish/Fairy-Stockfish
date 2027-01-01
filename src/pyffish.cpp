@@ -192,8 +192,6 @@ extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject* args) {
         Py_XDECREF(moveList);
         return NULL;
     }
-    if (notation == NOTATION_DEFAULT)
-        notation = default_notation(pos.variant());
     Py_XDECREF(moveList);
     Move m = parseMove(pos, move);
     if (m == MOVE_NONE)
@@ -220,8 +218,6 @@ extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject* args) {
         Py_XDECREF(sanMoves);
         return NULL;
     }
-    if (notation == NOTATION_DEFAULT)
-        notation = default_notation(pos.variant());
 
     int numMoves = PyList_Size(moveList);
     for (int i = 0; i < numMoves; i++)

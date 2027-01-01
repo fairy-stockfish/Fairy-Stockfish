@@ -69,6 +69,63 @@ describe('Board(uciVariant) with large board', function () {
   });
 });
 
+describe('Boards of different variants', function () {
+  const useChess = () => new ffish.Board("chess").delete();
+  it("they keep the moves of their pieces", () => {
+    const readPGN = () => ffish.readGamePGN('[Event "Test"]\n\n1. e4 e5 *').delete();
+    for (const useOtherVariant of [useChess, readPGN]) {
+      const board = new ffish.Board("grasshopper", "4k3/8/8/8/8/8/3PG3/4K3 w - - 0 1");
+      useOtherVariant();
+      chai.expect(board.legalMoves().split(" ")).to.include("e2c2");
+      useOtherVariant();
+      chai.expect(board.push("e2c2")).to.equal(true);
+      board.delete();
+    }
+  });
+  it("no method depends on the board that was used last", () => {
+    // a grasshopper and a pseudo-royal king
+    ffish.loadVariantConfig(`[testboards:chess]
+king = -
+commoner = k
+customPiece1 = g:gQ
+castling = false
+extinctionValue = loss
+extinctionPieceTypes = k
+extinctionPseudoRoyal = true`);
+    // only the grasshopper can move
+    const fen = "k7/8/8/3p4/2GPp3/6q1/8/7K w - - 0 1";
+    // the grasshopper on e6 gives check
+    const checkFen = "4k3/4p3/4G3/8/8/8/8/4K3 b - - 0 1";
+    const calls = [
+      [fen, board => board.legalMoves().split(" ").sort().join(" "), "c4e4 c4e6"],
+      [fen, board => board.legalMovesSan().split(" ").sort().join(" "), "Ge6 Gxe4"],
+      [fen, board => board.numberLegalMoves(), 2],
+      [fen, board => board.push("c4e4"), true],
+      [fen, board => board.pushSan("Gxe4"), true],
+      [fen, board => board.sanMove("c4e4"), "Gxe4"],
+      [fen, board => board.variationSan("c4e4 d5e4"), "1. Gxe4 dxe4"],
+      [fen, board => board.isCapture("c4e4"), true],
+      [fen, board => board.isGameOver(), false],
+      [fen, board => board.result(), "*"],
+      [checkFen, board => board.isCheck(), true],
+      [checkFen, board => board.checkedPieces(), "e8"],
+    ];
+    for (const [fen, call, expected] of calls) {
+      const board = new ffish.Board("testboards", fen);
+      useChess();
+      chai.expect(call(board), call.toString()).to.equal(expected);
+      board.delete();
+    }
+  });
+  it("setFen() sets the checkers by the rules of the variant", () => {
+    const board = new ffish.Board("grasshopper");
+    useChess();
+    board.setFen("4k3/4p3/4G3/8/8/8/8/4K3 b - - 0 1");
+    chai.expect(board.isCheck()).to.equal(true);
+    board.delete();
+  });
+});
+
 describe('Board(uciVariant, fen) ', function () {
   it("it creates a board object for a given UCI-variant with a given FEN", () => {
     const board = new ffish.Board("crazyhouse", "rnbqkb1r/pp3ppp/5p2/2pp4/8/5N2/PPPP1PPP/RNBQKB1R/Np w KQkq - 0 5");
@@ -271,6 +328,16 @@ describe('board.sanMove(ffish.Notation)', function () {
     chai.expect(board.sanMove("g1f3", ffish.Notation.JANGGI)).to.equal("N87-66");
     chai.expect(board.sanMove("g1f3", ffish.Notation.XIANGQI_WXF)).to.equal("N2+3");
     board.delete();
+  });
+  it("it resolves ffish.Notation.DEFAULT to the default notation of the variant", () => {
+    const board = new ffish.Board();
+    chai.expect(board.sanMove("e2e4", ffish.Notation.DEFAULT)).to.equal("e4");
+    chai.expect(board.pushSan("e4", ffish.Notation.DEFAULT)).to.equal(true);
+    chai.expect(board.variationSan("e7e5 g1f3", ffish.Notation.DEFAULT)).to.equal("1...e5 2. Nf3");
+    board.delete();
+    const shogi = new ffish.Board("shogi");
+    chai.expect(shogi.sanMove("h2d2", ffish.Notation.DEFAULT)).to.equal("R-68");
+    shogi.delete();
   });
 });
 
