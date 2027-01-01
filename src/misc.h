@@ -500,8 +500,6 @@ extern std::string workingDirectory;  // path of the working directory
     #define RESTRICT
 #endif
 
-void set_console_utf8();
-
 }  // namespace Stockfish
 
 #endif  // #ifndef MISC_H_INCLUDED

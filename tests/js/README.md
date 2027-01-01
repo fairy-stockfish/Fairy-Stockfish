@@ -49,7 +49,6 @@ let ffish = null;
 new Module().then(loadedModule => {
     ffish = loadedModule;
     console.log(`initialized ${ffish} ${loadedModule}`);
-    }
 });
 ```
 
@@ -60,6 +59,7 @@ Show all available variants supported by _Fairy-Stockfish_ and **ffish.js**.
 ```javascript
 ffish.variants()
 ```
+Creating a board of an unknown variant throws an `Error`.
 ```
 3check 3check-crazyhouse 5check ai-wok almost amazon anti-losalamos antichess\
 armageddon asean ataxx atomic breakthrough bughouse cambodian capablanca\

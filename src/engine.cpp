@@ -57,7 +57,7 @@ Engine::Engine() :
     pos.set(v, v->startFen, options["UCI_Chess960"], &states->back(), nullptr);
     mainEngine = this;
 
-    // Default no-op callback, the UCI loop and the bindings may replace it
+    // Default no-op callback, the UCI loop may replace it
     updateContext.onStart = []() {};
 }
 
@@ -201,7 +201,7 @@ void Engine::verify_networks() const {
     auto print = [this](std::string_view msg) {
         if (onVerifyNetworks)
             onVerifyNetworks(msg);
-        // XBoard only gets the error messages, as on master
+        // XBoard only gets the error messages
         else if (CurrentProtocol != XBOARD || msg.substr(0, 6) == "ERROR:")
         {
             // Every line of a message is sent as an info string

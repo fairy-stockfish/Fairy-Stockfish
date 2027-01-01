@@ -110,7 +110,6 @@ extern Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 extern Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 extern Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 extern Bitboard  SquareBB[SQUARE_NB];
-extern Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
 extern RiderType AttackRiderTypes[PIECE_TYPE_NB];
 extern PieceSet  PinUnsafeTypes;
 extern PieceSet  DivergentTypes;
@@ -191,11 +190,6 @@ constexpr bool more_than_one(Bitboard b) { return b & (b - 1); }
 inline Bitboard undo_move_board(Bitboard b, Move m) {
     return (from_sq(m) != SQ_NONE && (b & to_sq(m))) ? (b ^ to_sq(m)) | from_sq(m) : b;
 }
-
-/// board_size_bb() returns a bitboard representing all the squares
-/// on a board with given size.
-
-inline Bitboard board_size_bb(File f, Rank r) { return BoardSizeBB[f][r]; }
 
 constexpr bool opposite_colors(Square s1, Square s2) {
     return (s1 + rank_of(s1) + s2 + rank_of(s2)) & 1;

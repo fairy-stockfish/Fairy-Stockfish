@@ -35,7 +35,6 @@ Bitboard  PseudoMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  LeaperAttacks[COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  LeaperMoves[2][COLOR_NB][PIECE_TYPE_NB][SQUARE_NB];
 Bitboard  SquareBB[SQUARE_NB];
-Bitboard  BoardSizeBB[FILE_NB][RANK_NB];
 RiderType AttackRiderTypes[PIECE_TYPE_NB];
 PieceSet  PinUnsafeTypes;
 PieceSet  DivergentTypes;
@@ -345,8 +344,8 @@ void Bitboards::init_pieces() {
 }
 
 
-/// Bitboards::init_squares() initializes the tables of the squares and board sizes, which
-/// is all that the parser of the variants needs. It is called at startup.
+/// Bitboards::init_squares() initializes the tables of the squares, which is all that
+/// the parser of the variants needs. It is called at startup.
 
 void Bitboards::init_squares() {
 
@@ -355,12 +354,6 @@ void Bitboards::init_squares() {
 
     for (Square s = SQ_A1; s <= SQ_MAX; ++s)
         SquareBB[s] = make_bitboard(s);
-
-    for (File f = FILE_A; f <= FILE_MAX; ++f)
-        for (Rank r = RANK_1; r <= RANK_MAX; ++r)
-            BoardSizeBB[f][r] = forward_file_bb(BLACK, make_square(f, r))
-                              | SquareBB[make_square(f, r)]
-                              | (f > FILE_A ? BoardSizeBB[f - 1][r] : Bitboard(0));
 }
 
 /// Bitboards::init() initializes various bitboard tables. It is called at

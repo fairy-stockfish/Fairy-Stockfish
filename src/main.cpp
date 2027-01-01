@@ -114,9 +114,7 @@ static void exit_build() {
 static BoardSizes::Build build = {
   init_build,        run_build,         exit_build, board_size, [] { return variants.get_keys(); },
   load_own_variants, check_own_variants};
-#endif
 
-#ifdef UNIVERSAL_BINARY
 namespace Stockfish {
 
 int main(int argc, char* argv[]);  // silence 'no previous declaration'

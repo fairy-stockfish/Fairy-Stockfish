@@ -693,9 +693,6 @@ void Position::set_check_info() const {
 }
 
 
-// Computes the hash keys of the position, and other
-// data that once computed is updated incrementally as moves are made.
-// The function is only used when a new position is set up
 // Toggles the piece in the keys used by the correction histories. Called
 // whenever a piece is put on, removed from or moved on the board, so that
 // the keys stay consistent for all variant-specific move types as well.
@@ -728,6 +725,9 @@ void Position::update_piece_keys(Piece pc, Square s) const {
 }
 
 
+// Computes the hash keys of the position, and other
+// data that once computed is updated incrementally as moves are made.
+// The function is only used when a new position is set up
 void Position::set_state() const {
 
     st->key = st->materialKey = 0;
@@ -2553,9 +2553,7 @@ void Position::undo_move(Move m) {
     {
         Piece gating_piece = make_piece(us, gating_type(m));
         remove_piece(gating_square(m));
-        board[gating_square(m)] = NO_PIECE;
         add_to_hand(gating_piece);
-        st->gatesBB[us] |= gating_square(m);
     }
 
     if (type_of(m) == PROMOTION)
