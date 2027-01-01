@@ -396,7 +396,8 @@ void ThreadPool::start_thinking(const OptionsMap&  options,
             th->worker->rootPos.set(pos.variant(), pos.fen(), pos.is_chess960(),
                                     &th->worker->rootState, th->worker.get());
             th->worker->rootState = setupStates->back();
-            th->worker->tbConfig  = tbConfig;
+            th->worker->rootPos.copy_key_history(pos);
+            th->worker->tbConfig = tbConfig;
         });
     }
 

@@ -24,6 +24,7 @@
 #include <memory>  // For std::unique_ptr
 #include <string>
 #include <functional>
+#include <vector>
 
 #include "bitboard.h"
 #include "evaluate.h"
@@ -365,19 +366,25 @@ class Position {
     // Used by NNUE
     StateInfo* state() const;
 
+    // Used to set up the root position of a search
+    void copy_key_history(const Position& pos);
+
     void put_piece(Piece pc, Square s, bool isPromoted = false, Piece unpromotedPc = NO_PIECE);
 
     void update_piece_keys(Piece pc, Square s) const;
     void remove_piece(Square s);
 
    private:
+    Position& operator=(Position&&) = default;
+
     // Initialization helpers (used while setting up a position)
     void set_castling_right(Color c, Square rfrom);
     void set_state() const;
     void set_check_info() const;
 
     // Other helpers
-    void move_piece(Square from, Square to);
+    const StateInfo* previous_state(int plies) const;
+    void             move_piece(Square from, Square to);
     template<bool Do>
     void do_castling(Color             us,
                      Square            from,
@@ -415,6 +422,10 @@ class Position {
     void            drop_piece(Piece pc_hand, Piece pc_drop, Square s);
     void            undrop_piece(Piece pc_hand, Square s);
     Bitboard        find_drop_region(Direction dir, Square s, Bitboard occupied) const;
+
+    // Keys of the current position (last) and of at least pliesFromNull previous ones.
+    // Repetitions are searched here, since the states are scattered over the memory.
+    std::vector<Key> keyHistory;
 };
 
 std::ostream& operator<<(std::ostream& os, const Position& pos);
@@ -1547,6 +1558,14 @@ inline void Position::move_piece(Square from, Square to) {
 inline void Position::do_move(Move m, StateInfo& newSt) { do_move(m, newSt, gives_check(m)); }
 
 inline StateInfo* Position::state() const { return st; }
+
+// Copies the keys of the previous positions, which a FEN string does not contain, from
+// the same position with a history. The reserved space avoids allocations in the search.
+inline void Position::copy_key_history(const Position& pos) {
+    assert(pos.st->key == st->key);
+    keyHistory.reserve(pos.keyHistory.size() + MAX_PLY);
+    keyHistory = pos.keyHistory;
+}
 
 // Variant-specific
 

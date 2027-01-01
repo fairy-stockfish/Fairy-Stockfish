@@ -297,7 +297,7 @@ Position& Position::set(const Variant*  v,
     size_t             idx;
     std::istringstream ss(fenStr);
 
-    std::memset(this, 0, sizeof(Position));
+    *this = Position();  // Reset all members to zero
     std::memset(si, 0, sizeof(StateInfo));
     st = si;
 
@@ -601,6 +601,7 @@ Position& Position::set(const Variant*  v,
     tsumeMode  = Options["TsumeMode"];
     thisThread = th;
     set_state();
+    keyHistory.assign(1, st->key);
 
     assert(pos_is_ok());
 
@@ -2428,6 +2429,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
 
     // Update the key with the final value
     st->key = k;
+    keyHistory.push_back(k);
     // Calculate checkers bitboard (if move gives check)
     st->checkersBB = givesCheck ? attackers_to(square<KING>(them), us) & pieces(us) : Bitboard(0);
     assert(givesCheck == bool(st->checkersBB));
@@ -2464,16 +2466,13 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
     int end = captures_to_hand() ? st->pliesFromNull : std::min(st->rule50, st->pliesFromNull);
     if (end >= 4)
     {
-        StateInfo* stp = st->previous->previous;
+        const Key* keys = &keyHistory.back();
         for (int i = 4; i <= end; i += 2)
-        {
-            stp = stp->previous->previous;
-            if (stp->key == st->key)
+            if (keys[-i] == k)
             {
-                st->repetition = stp->repetition ? -i : i;
+                st->repetition = previous_state(i)->repetition ? -i : i;
                 break;
             }
-        }
     }
 
     assert(pos_is_ok());
@@ -2618,6 +2617,7 @@ void Position::undo_move(Move m) {
 
     // Finally point our state pointer back to the previous state
     st = st->previous;
+    keyHistory.pop_back();
     --gamePly;
 
     assert(pos_is_ok());
@@ -2677,6 +2677,7 @@ void Position::do_null_move(StateInfo& newSt, TranspositionTable& tt) {
         st->key ^= Zobrist::enpassant[pop_lsb(st->epSquares)];
 
     st->key ^= Zobrist::side;
+    keyHistory.push_back(st->key);
     ++st->rule50;
     st->pass = false;
     prefetch(tt.first_entry(key()));
@@ -2701,7 +2702,8 @@ void Position::undo_null_move() {
 
     assert(!checkers());
 
-    st         = st->previous;
+    st = st->previous;
+    keyHistory.pop_back();
     sideToMove = ~sideToMove;
 }
 
@@ -3539,6 +3541,15 @@ Bitboard Position::chased() const {
     return b;
 }
 
+// Returns the state the given number of plies ago
+const StateInfo* Position::previous_state(int plies) const {
+    const StateInfo* stp = st;
+    while (plies--)
+        stp = stp->previous;
+    return stp;
+}
+
+
 // Tests whether there has been at least one repetition
 // of positions since the last capture or pawn move.
 bool Position::has_repeated() const {
@@ -3572,20 +3583,18 @@ bool Position::upcoming_repetition(int ply) const {
         || var->materialCounting || var->moveRepetitionIllegal || walling_rule() == DUCK)
         return false;
 
-    Key        originalKey = st->key;
-    StateInfo* stp         = st->previous;
-    Key        other       = originalKey ^ stp->key ^ Zobrist::side;
+    const Key* keys        = &keyHistory.back();
+    Key        originalKey = keys[0];
+    Key        other       = originalKey ^ keys[-1] ^ Zobrist::side;
 
     for (int i = 3; i <= end; i += 2)
     {
-        stp = stp->previous;
-        other ^= stp->key ^ stp->previous->key ^ Zobrist::side;
-        stp = stp->previous;
+        other ^= keys[1 - i] ^ keys[-i] ^ Zobrist::side;
 
         if (other != 0)
             continue;
 
-        Key moveKey = originalKey ^ stp->key;
+        Key moveKey = originalKey ^ keys[-i];
         if ((j = H1(moveKey), cuckoo[j] == moveKey) || (j = H2(moveKey), cuckoo[j] == moveKey))
         {
             Move   move = cuckooMove[j];
@@ -3599,7 +3608,7 @@ bool Position::upcoming_repetition(int ply) const {
 
                 // For nodes before or at the root, check that the move is a
                 // repetition rather than a move to the current position.
-                if (stp->repetition)
+                if (previous_state(i)->repetition)
                     return true;
             }
         }
@@ -3735,8 +3744,15 @@ bool Position::pos_is_ok() const {
         || (ep_squares() & ~(var->enPassantRegion[WHITE] | var->enPassantRegion[BLACK])))
         assert(0 && "pos_is_ok: Default");
 
+    if (keyHistory.back() != st->key || int(keyHistory.size()) <= st->pliesFromNull)
+        assert(0 && "pos_is_ok: Key history");
+
     if (Fast)
         return true;
+
+    for (int i = 0; i <= st->pliesFromNull; ++i)
+        if (keyHistory.end()[-1 - i] != previous_state(i)->key)
+            assert(0 && "pos_is_ok: Key history");
 
     if (pieceCount[make_piece(~sideToMove, KING)]
         && (attackers_to(square<KING>(~sideToMove)) & pieces(sideToMove)))
