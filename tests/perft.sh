@@ -183,6 +183,7 @@ if [[ $1 == "all" || $1 == "variant" ]]; then
   run_test clobber startpos 3 80063
   run_test flipello startpos 7 55092
   run_test flipersi startpos 9 38208
+  run_test crusade startpos 1 112
   # 960 variants
   run_test atomic "fen 8/8/8/8/8/8/2k5/rR4KR w KQ - 0 1" 4 61401 true
   run_test atomic "fen r3k1rR/5K2/8/8/8/8/8/8 b kq - 0 1" 4 98729 true
@@ -233,6 +234,7 @@ if [[ $1 == "all" ||  $1 == "largeboard" ]]; then
 
   # non-chess
   run_test flipello10 startpos 7 55180
+  run_test annexation startpos 5 1328
 fi
 
 # special variants
