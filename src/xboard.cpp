@@ -59,7 +59,7 @@ void StateMachine::go(Search::LimitsType searchLimits, bool ponder) {
     searchLimits.ponderMode = ponder;
     // The level command gives the moves per time control, not the moves left
     if (searchLimits.movestogo > 0)
-        searchLimits.movestogo -= int(moveList.size() / 2) % searchLimits.movestogo;
+        searchLimits.movestogo -= (pos.game_ply() - startPly) / 2 % searchLimits.movestogo;
     mainEngine->verify_networks();
     Threads.start_thinking(Options, pos, states, searchLimits);
 }
@@ -164,6 +164,7 @@ void StateMachine::setboard(std::string fen) {
     // recreated whenever the number of threads changes
     pos.set(variants.find(Options["UCI_Variant"])->second, fen, Options["UCI_Chess960"],
             &states->back(), nullptr);
+    startPly = pos.game_ply();
 }
 
 void StateMachine::save(BoardSizes::State& state) const {
@@ -606,7 +607,10 @@ void StateMachine::process_command(std::string token, std::istringstream& is) {
                                ::tolower);
                 fen = pos.fen(false, false, 0, white_holdings + black_holdings);
             }
+            // The game continues, so keep its start
+            const int ply = startPly;
             setboard(fen);
+            startPly = ply;
         }
         // restart search
         if (thinking)
