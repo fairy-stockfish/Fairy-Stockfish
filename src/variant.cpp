@@ -2223,7 +2223,8 @@ void VariantMap::parse_istream(std::istream& file) {
                 if (DoCheck && !input.empty() && input.find('=') == std::string::npos)
                     std::cerr << "Invalid syntax: '" << input << "'." << std::endl;
                 if (std::getline(std::getline(ss, key, '=') >> std::ws, value) && !key.empty())
-                    attribs[key.erase(key.find_last_not_of(" ") + 1)] = value;
+                    attribs[key.erase(key.find_last_not_of(" \t") + 1)] =
+                      value.erase(value.find_last_not_of(" \t") + 1);
             }
         }
 
