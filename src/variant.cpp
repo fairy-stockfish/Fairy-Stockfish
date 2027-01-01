@@ -2030,6 +2030,8 @@ Variant* Variant::conclude() {
     fastAttacksXiangqi =
       !(pieceTypes & ~XIANGQI_PIECES) && kingType == WAZIR && !cambodianMoves && !diagonalLines;
     fastAttacksJanggi = !(pieceTypes & ~JANGGI_PIECES) && kingType == WAZIR && !cambodianMoves;
+    // Only direct and discovered checks by simple pieces are possible
+    fastChecks = (fastAttacks || fastAttacks2) && !petrifyOnCaptureTypes;
     // Only moving a pinned piece can expose the king to an attack
     fastLegal = kingType == KING && !restrictedMobility && !cambodianMoves && !diagonalLines
              && !flyingGeneral && !blastOnCapture && wallingRule == NO_WALLING;

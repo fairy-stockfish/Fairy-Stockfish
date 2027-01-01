@@ -1706,6 +1706,13 @@ bool Position::gives_check(Move m) const {
     if (!count<KING>(~sideToMove))
         return false;
 
+    // Without special pieces and rules there are only direct and discovered checks
+    if (var->fastChecks && (type_of(m) == NORMAL || type_of(m) == DROP) && !is_gating(m))
+        return (check_squares(type_of(moved_piece(m))) & to)
+            || (type_of(m) == NORMAL && (blockers_for_king(~sideToMove) & from)
+                && (attackers_to(square<KING>(~sideToMove), (pieces() ^ from) | to, sideToMove)
+                    & ~square_bb(from)));
+
     Bitboard occupied      = (type_of(m) != DROP ? pieces() ^ from : pieces()) | to;
     Bitboard janggiCannons = pieces(JANGGI_CANNON);
     if (type_of(moved_piece(m)) == JANGGI_CANNON)

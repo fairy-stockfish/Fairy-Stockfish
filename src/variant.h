@@ -190,6 +190,7 @@ struct Variant {
     bool        fastAttacks2       = true;
     bool        fastAttacksXiangqi = true;
     bool        fastAttacksJanggi  = true;
+    bool        fastChecks         = true;
     bool        fastLegal          = true;
     std::string nnueAlias          = "";
     // NNUE feature layouts: with king buckets (HalfKA) if the variant has a
