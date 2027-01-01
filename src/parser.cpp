@@ -39,9 +39,10 @@ template<>
 bool set(const std::string& value, Rank& target) {
     std::stringstream ss(value);
     int               i;
-    ss >> i;
+    if (!(ss >> i) || i < 1 || i > RANK_MAX + 1)
+        return false;
     target = Rank(i - 1);
-    return !ss.fail() && target >= RANK_1 && target <= RANK_MAX;
+    return true;
 }
 
 template<>
@@ -385,7 +386,6 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     bool doubleStepRankSet    = parse_attribute<false>("doubleStepRank", doubleStepRank);
     bool doubleStepRankMinSet = parse_attribute<false>("doubleStepRankMin", doubleStepRankMin);
     if ((doubleStepRankSet || doubleStepRankMinSet)
-        && std::min(doubleStepRank, doubleStepRankMin) >= RANK_1
         && std::max(doubleStepRank, doubleStepRankMin) <= v->maxRank)
     {
         for (Color c : {WHITE, BLACK})
