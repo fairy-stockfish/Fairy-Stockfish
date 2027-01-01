@@ -1735,7 +1735,7 @@ bool Position::gives_check(Move m) const {
                 & square<KING>(~sideToMove))
                 return true;
         }
-        else if (AttackRiderTypes[movePt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS))
+        else if (AttackRiderTypes[movePt] & (HOPPING_RIDERS | LAME_LEAPERS))
         {
             if (attacks_bb(sideToMove, movePt, to, occupied) & square<KING>(~sideToMove))
                 return true;

@@ -1320,6 +1320,11 @@ class TestPyffish(unittest.TestCase):
         result = sf.gives_check("royalhorse", "8/8/8/3k4/2RP4/8/K7/8 w - - 0 1", ["a2c3"])
         self.assertFalse(result)
 
+        # lame leaper that vacates the square it was blocked on by moving
+        sf.load_variant_config("[lamedabbaba:chess]\ncustomPiece1 = d:nDW")
+        result = sf.gives_check("lamedabbaba", "8/8/8/4k3/4D3/8/8/4K3 w - - 0 1", ["e4e3"])
+        self.assertTrue(result)
+
     def test_is_capture(self):
         result = sf.is_capture("chess", CHESS, [], "e2e4")
         self.assertFalse(result)
