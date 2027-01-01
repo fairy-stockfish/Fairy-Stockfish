@@ -88,6 +88,13 @@ class TranspositionTable {
     // Set TT size in MiB
     void resize(usize mbSize, ThreadPool& threads);
 
+    // Free the memory until the next call of resize()
+    void release() {
+        aligned_large_pages_free(table);
+        table        = nullptr;
+        clusterCount = 0;
+    }
+
     // Re-initialize memory, multithreaded
     void clear(ThreadPool& threads);
 

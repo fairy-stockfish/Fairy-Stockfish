@@ -18,7 +18,6 @@
 
 #include <string>
 #include <iostream>
-#include <fstream>
 #include <sstream>
 
 #include "parser.h"
@@ -2246,7 +2245,8 @@ void VariantMap::parse_istream(std::istream& file) {
             // Reject variants with unsupported combinations of options
             for (const std::string& error : parser.get_errors())
                 std::cerr << "Variant '" << variant << "' rejected: " << error << std::endl;
-            if (v->maxFile <= FILE_MAX && v->maxRank <= RANK_MAX && parser.get_errors().empty())
+            // There is no variant if the board size is not supported
+            if (v && parser.get_errors().empty())
             {
                 add(variant, v);
                 // In order to allow inheritance, we need to temporarily add configured variants
@@ -2266,24 +2266,8 @@ void VariantMap::parse_istream(std::istream& file) {
     }
 }
 
-/// VariantMap::parse reads variants from an INI-style configuration file.
-
-template<bool DoCheck>
-void VariantMap::parse(std::string path) {
-    if (path.empty() || path == "<empty>")
-        return;
-    std::ifstream file(path);
-    if (!file.is_open())
-    {
-        std::cerr << "Unable to open file " << path << std::endl;
-        return;
-    }
-    parse_istream<DoCheck>(file);
-    file.close();
-}
-
-template void VariantMap::parse<true>(std::string path);
-template void VariantMap::parse<false>(std::string path);
+template void VariantMap::parse_istream<true>(std::istream& file);
+template void VariantMap::parse_istream<false>(std::istream& file);
 
 void VariantMap::add(std::string s, Variant* v) {
     insert(std::pair<std::string, const Variant*>(s, v->conclude()));

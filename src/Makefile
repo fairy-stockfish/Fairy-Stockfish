@@ -78,12 +78,12 @@ SRCS = benchmark.cpp bitbase.cpp bitboard.cpp endgame.cpp engine.cpp evaluate.cp
 	material.cpp misc.cpp movegen.cpp movepick.cpp pawns.cpp position.cpp psqt.cpp \
 	search.cpp thread.cpp timeman.cpp tt.cpp uci.cpp ucioption.cpp tune.cpp syzygy/tbprobe.cpp \
 	nnue/network.cpp nnue/nnue_accumulator.cpp nnue/nnue_misc.cpp \
-	partner.cpp parser.cpp piece.cpp variant.cpp xboard.cpp \
+	partner.cpp parser.cpp piece.cpp variant.cpp xboard.cpp boardsizes.cpp \
 	nnue/features/half_ka_v2_variants.cpp nnue/features/half_kp_shogi.cpp memory.cpp
 
-OTHER_SRCS = universal/entry_x86.cpp universal/entry_arm64.cpp universal/nnue_embed.cpp
+OTHER_SRCS = universal/define_build.h universal/entry_x86.cpp universal/entry_arm64.cpp universal/nnue_embed.cpp
 
-HEADERS = apiutil.h benchmark.h bitboard.h endgame.h engine.h evaluate.h history.h magic.h material.h misc.h movegen.h movepick.h \
+HEADERS = apiutil.h benchmark.h bitboard.h boardsizes.h endgame.h engine.h evaluate.h history.h magic.h material.h misc.h movegen.h movepick.h \
 		nnue/network.h nnue/nnue_misc.h nnue/features/half_ka_v2_variants.h nnue/features/half_kp_shogi.h \
 		nnue/layers/affine_transform.h nnue/layers/affine_transform_sparse_input.h \
 		nnue/layers/clipped_relu.h nnue/simd.h \
@@ -141,6 +141,7 @@ VPATH = syzygy:nnue:nnue/features
 
 
 ### 2.1. General and architecture defaults
+# largeboards=both combines both versions in a universal binary, see section 6
 largeboards = no
 precomputedmagics = yes
 nnue = no
@@ -383,7 +384,7 @@ ifeq ($(ARCH),armv8-dotprod)
 endif
 
 ifeq ($(ARCH),arm64-universal)
-	arch = armv8
+	arch = $(if $(filter Darwin,$(TARGET_KERNEL)),arm64,armv8)
 	prefetch = yes
 	popcnt = yes
 	neon = yes
@@ -1058,6 +1059,7 @@ help:
 	@echo "Fairy-Stockfish specific options:"
 	@echo ""
 	@echo "make -j build largeboards=yes             # Version for large boards"
+	@echo "make -j build largeboards=both ARCH=x86-64-universal   # Both versions in one binary"
 	@echo "make -j build nnue=yes                    # Embed and enable NNUE by default"
 	@echo ""
 ifneq ($(SUPPORTED_ARCH), true)
@@ -1103,7 +1105,7 @@ macos-lipo:
 	mv $(EXE) $(EXE)-x86_64
 	@echo ""
 	@echo "Step 2/4. Building Apple silicon slice ..."
-	$(MAKE) profile-build ARCH=apple-silicon COMP=$(COMP)
+	$(MAKE) profile-build ARCH=$(if $(filter both,$(largeboards)),arm64-universal,apple-silicon) COMP=$(COMP)
 	mv $(EXE) $(EXE)-arm64
 	@echo ""
 	@echo "Step 3/4. Combining slices and locating the embedded network ..."
@@ -1266,6 +1268,8 @@ config-sanity: $(load_net)
 	(test "$(debug)" = "yes" || test "$(debug)" = "no") && \
 	(test "$(optimize)" = "yes" || test "$(optimize)" = "no") && \
 	(test "$(SUPPORTED_ARCH)" = "true") && \
+	(test "$(largeboards)" = "yes" || test "$(largeboards)" = "no" || \
+	 (test "$(largeboards)" = "both" && test "$(UNIVERSAL_BUILD)" = "true")) && \
 	(test "$(arch)" = "any" || test "$(arch)" = "x86_64" || test "$(arch)" = "i386" || \
 	 test "$(arch)" = "ppc64" || test "$(arch)" = "ppc" || test "$(arch)" = "e2k" || \
 	 test "$(arch)" = "armv7" || test "$(arch)" = "armv8" || test "$(arch)" = "arm64" || \
@@ -1359,6 +1363,7 @@ endif
 #   make -j ARCH=x86-64-universal build          # non-PGO
 #   make -j ARCH=x86-64-universal profile-build  # PGO (use RUN_PREFIX for intel SDE)
 #   make -j ARCH=arm64-universal build
+#   make -j ARCH=x86-64-universal build largeboards=both  # 8x8 and large boards in one binary
 
 # Relative, since the absolute path may contain spaces
 TEMP_DIR             := temp_builds
@@ -1395,19 +1400,27 @@ ifeq ($(arch),x86_64)
   UNIVERSAL_ENTRY_SRC  := $(UNIVERSAL_SRC_DIR)/entry_x86.cpp
   BASELINE_ARCH := x86-64
 else
-  UNIVERSAL_ARCHES := armv8 armv8-dotprod
+  UNIVERSAL_ARCHES := $(if $(filter Darwin,$(TARGET_KERNEL)),apple-silicon,armv8 armv8-dotprod)
   UNIVERSAL_ENTRY_OBJ  := $(TEMP_DIR)/entry_arm64.o
   UNIVERSAL_ENTRY_SRC  := $(UNIVERSAL_SRC_DIR)/entry_arm64.cpp
-  BASELINE_ARCH := armv8
+  BASELINE_ARCH := $(firstword $(UNIVERSAL_ARCHES))
+endif
+
+# With largeboards=both every architecture is built for both board sizes. The engine starts
+# with the 8x8 build and switches between them depending on the variant (see boardsizes.h).
+ifeq ($(largeboards),both)
+  UNIVERSAL_ARCHES += $(addsuffix -lb,$(UNIVERSAL_ARCHES))
+  ENTRY_DEF := -DBOTH_BOARD_SIZES
 endif
 
 # Top-level tracked items in src/ (directories and files)
 TRACKED_TOP := $(sort $(foreach f,$(SRCS) $(HEADERS) Makefile incbin,$(firstword $(subst /, ,$(f)))))
 
-# Baseline build must come first in the final link (Windows --allow-multiple-definition
+# Baseline builds must come first in the final link (Windows --allow-multiple-definition
 # uses the first copy of inline duplicates)
-ARCH_OBJS := $(TEMP_DIR)/$(BASELINE_ARCH)/stockfish.o \
-             $(patsubst %,$(TEMP_DIR)/%/stockfish.o,$(filter-out $(BASELINE_ARCH),$(UNIVERSAL_ARCHES)))
+BASELINE_ARCHES := $(filter $(BASELINE_ARCH) $(BASELINE_ARCH)-lb,$(UNIVERSAL_ARCHES))
+ARCH_OBJS := $(patsubst %,$(TEMP_DIR)/%/stockfish.o,$(BASELINE_ARCHES) \
+                                                     $(filter-out $(BASELINE_ARCHES),$(UNIVERSAL_ARCHES)))
 
 UNIVERSAL_FINAL_FLAGS := -fno-exceptions -Os \
 			 -Wno-c++26-extensions -Wno-c23-extensions # suppress #embed warnings
@@ -1431,7 +1444,10 @@ arch-namespace  = Stockfish_$(call arch-suffix,$(1))
 arch-mangled    = _ZN$(shell printf %s '$(call arch-namespace,$(1))' | wc -c | tr -d ' ')$(call arch-namespace,$(1))4mainEiPPc
 # Mach-O initializer section name: strip "x86-64" or "x86-64-" and prefix with "_i_"
 # (Mach-O section names are restricted to <=16 chars, hence this naming scheme)
-arch-mac-section = _i_$(subst -,_,$(patsubst x86-64,,$(patsubst x86-64-%,%,$(1))))
+# The builds for large boards have the suffix "-lb" and the prefix "_l_" instead.
+arch-base        = $(patsubst %-lb,%,$(1))
+arch-largeboards = $(if $(filter %-lb,$(1)),yes,$(if $(filter both,$(largeboards)),no,$(largeboards)))
+arch-mac-section = $(if $(filter %-lb,$(1)),_l_,_i_)$(subst -,_,$(patsubst x86-64,,$(patsubst x86-64-%,%,$(arch-base))))
 
 ifeq ($(TARGET_KERNEL),Darwin)
   arch-defmain = -Wl,-alias,_$(call arch-mangled,$(1)),_main
@@ -1493,8 +1509,8 @@ $(NNUE_EMBED_OBJ): $(UNIVERSAL_SRC_DIR)/nnue_embed.cpp $(NET_SENTINEL) $(TEMP_DI
 	$(CXX) -O2 -std=c++17 -Wno-c++26-extensions $(SLICE_DEF) $(mac_target_flags) $(EXTRACXXFLAGS) $(EMBED_DIR) -c $< -o $@
 endif
 
-$(UNIVERSAL_ENTRY_OBJ): $(UNIVERSAL_ENTRY_SRC) $(TEMP_DIR)/.config | $(TEMP_DIR)
-	$(CXX) -O2 -std=c++20 $(mac_target_flags) $(EXTRACXXFLAGS) -c $< -o $@
+$(UNIVERSAL_ENTRY_OBJ): $(UNIVERSAL_ENTRY_SRC) $(UNIVERSAL_SRC_DIR)/define_build.h boardsizes.h $(TEMP_DIR)/.config | $(TEMP_DIR)
+	$(CXX) -O2 -std=c++20 $(ENTRY_DEF) $(mac_target_flags) $(EXTRACXXFLAGS) -c $< -o $@
 
 # Symlink tracked top-level items from src/ into temp_builds/<arch>/. This is repeated
 # after changes, since the links are copies on Windows unless native links are enabled.
@@ -1510,7 +1526,7 @@ $(TEMP_DIR)/%/.setup: Makefile $(SRCS) $(HEADERS) | $(TEMP_DIR)
 $(TEMP_DIR)/%/stockfish.o: $(TEMP_DIR)/%/.setup $(TEMP_DIR)/.config $(SRCS) $(HEADERS) $(NNUE_EMBED_OBJ) $(NET_SENTINEL)
 	+ENV_CXXFLAGS='$(ENV_CXXFLAGS) $(call arch-cxxflags,$*)' \
 	    $(MAKE) -C $(TEMP_DIR)/$* $(UOBJ_TGT) \
-	        ARCH=$* CXX=$(CXX) COMP=$(COMP) \
+	        ARCH=$(call arch-base,$*) largeboards=$(call arch-largeboards,$*) CXX=$(CXX) COMP=$(COMP) \
 	        NNUE_EMBED_OBJ=$(addprefix $(CURDIR)/,$(NNUE_EMBED_OBJ))
 ifeq ($(TARGET_KERNEL),Darwin)
 # Rename the initializer section

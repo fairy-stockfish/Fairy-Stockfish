@@ -293,6 +293,13 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     if (config.count("maxRank") && !parse_attribute("maxRank", v->maxRank))
         v->maxRank = RANK_NB;
     parse_attribute("maxFile", v->maxFile);
+    // The regions below can only be calculated if the board size is supported
+    if (v->maxRank < RANK_1 || v->maxRank > RANK_MAX || v->maxFile < FILE_A
+        || v->maxFile > FILE_MAX)
+    {
+        delete v;
+        return nullptr;
+    }
     // piece types
     for (PieceType pt = PAWN; pt <= KING; ++pt)
     {

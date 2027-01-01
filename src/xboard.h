@@ -25,6 +25,7 @@
 #include <sstream>
 #include <string>
 
+#include "boardsizes.h"
 #include "types.h"
 
 namespace Stockfish {
@@ -53,6 +54,8 @@ class StateMachine {
     bool              stop(bool abort = true);
     void              finish();
     void              setboard(std::string fen = "");
+    void              save(BoardSizes::State& state) const;  // for the other board size
+    void              restore(const BoardSizes::State& state);
     void              do_move(Move m);
     void              undo_move();
     std::string       highlight(std::string square);
