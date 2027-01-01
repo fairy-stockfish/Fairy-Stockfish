@@ -117,10 +117,6 @@ extern PieceSet  DivergentTypes;
 extern PieceSet  SniperTypes;
 extern RiderType MoveRiderTypes[2][PIECE_TYPE_NB];
 
-#ifdef LARGEBOARDS
-int popcount(Bitboard b);  // required for 128 bit pext
-#endif
-
 /// Magic holds all magic bitboards relevant data for a single square
 struct Magic {
     Bitboard  mask;
@@ -128,41 +124,35 @@ struct Magic {
     Bitboard* attacks;
     unsigned  shift;
 
-    // Compute the attack's index using the 'magic bitboards' approach
+    // Compute the attack's index using the 'magic bitboards' approach. On large
+    // boards both halves of the occupancy are multiplied by half of the magic,
+    // or extracted with pext and concatenated.
     unsigned index(Bitboard occupied) const {
 
+#ifdef LARGEBOARDS
+        const uint64_t lo = uint64_t(occupied), hi = uint64_t(occupied >> 64);
+        const uint64_t maskLo = uint64_t(mask), maskHi = uint64_t(mask >> 64);
+
+        if (HasPext)
+            return unsigned(pext(lo, maskLo) | (uint64_t(pext(hi, maskHi)) << shift));
+
+        return unsigned(((lo & maskLo) * uint64_t(magic) ^ (hi & maskHi) * uint64_t(magic >> 64))
+                        >> shift);
+#else
         if (HasPext)
             return unsigned(pext(occupied, mask));
 
-#ifdef LARGEBOARDS
-        return unsigned(((occupied & mask) * magic) >> shift);
-#else
         if (Is64Bit)
             return unsigned(((occupied & mask) * magic) >> shift);
-#endif
 
         unsigned lo = unsigned(occupied) & unsigned(mask);
         unsigned hi = unsigned(occupied >> 32) & unsigned(mask >> 32);
         return (lo * unsigned(magic) ^ hi * unsigned(magic >> 32)) >> shift;
+#endif
     }
 };
 
-extern Magic RookMagicsH[SQUARE_NB];
-extern Magic RookMagicsV[SQUARE_NB];
-extern Magic BishopMagics[SQUARE_NB];
-extern Magic CannonMagicsH[SQUARE_NB];
-extern Magic CannonMagicsV[SQUARE_NB];
-extern Magic LameDabbabaMagics[SQUARE_NB];
-extern Magic HorseMagics[SQUARE_NB];
-extern Magic ElephantMagics[SQUARE_NB];
-extern Magic JanggiElephantMagics[SQUARE_NB];
-extern Magic CannonDiagMagics[SQUARE_NB];
-extern Magic NightriderMagics[SQUARE_NB];
-extern Magic GrasshopperMagicsH[SQUARE_NB];
-extern Magic GrasshopperMagicsV[SQUARE_NB];
-extern Magic GrasshopperMagicsD[SQUARE_NB];
-
-extern Magic* magics[];
+extern Magic Magics[RIDER_TYPE_NB][SQUARE_NB];
 
 constexpr Bitboard make_bitboard() { return 0; }
 
@@ -410,33 +400,33 @@ inline int edge_distance(File f, File maxFile = FILE_H) { return std::min(f, Fil
 inline int edge_distance(Rank r, Rank maxRank = RANK_8) { return std::min(r, Rank(maxRank - r)); }
 
 
+inline Square    lsb(Bitboard b);
+inline PieceType lsb(PieceSet ps);
+
+constexpr int rider_index(RiderType r) { return r & 1 ? 0 : 1 + rider_index(RiderType(r >> 1)); }
+
+/// rider_attacks_bb() returns the attacks of a rider type, or the union of the
+/// attacks if the type consists of several lines (e.g., RIDER_NIGHTRIDER).
+
 template<RiderType R>
 inline Bitboard rider_attacks_bb(Square s, Bitboard occupied) {
 
-    static_assert(R != NO_RIDER && !(R & (R - 1)));  // exactly one bit
-    const Magic& m = R == RIDER_ROOK_H          ? RookMagicsH[s]
-                   : R == RIDER_ROOK_V          ? RookMagicsV[s]
-                   : R == RIDER_CANNON_H        ? CannonMagicsH[s]
-                   : R == RIDER_CANNON_V        ? CannonMagicsV[s]
-                   : R == RIDER_LAME_DABBABA    ? LameDabbabaMagics[s]
-                   : R == RIDER_HORSE           ? HorseMagics[s]
-                   : R == RIDER_ELEPHANT        ? ElephantMagics[s]
-                   : R == RIDER_JANGGI_ELEPHANT ? JanggiElephantMagics[s]
-                   : R == RIDER_CANNON_DIAG     ? CannonDiagMagics[s]
-                   : R == RIDER_NIGHTRIDER      ? NightriderMagics[s]
-                   : R == RIDER_GRASSHOPPER_H   ? GrasshopperMagicsH[s]
-                   : R == RIDER_GRASSHOPPER_V   ? GrasshopperMagicsV[s]
-                   : R == RIDER_GRASSHOPPER_D   ? GrasshopperMagicsD[s]
-                                                : BishopMagics[s];
-    return m.attacks[m.index(occupied)];
-}
+    static_assert(R != NO_RIDER);
+    constexpr RiderType First = R & ~(R - 1);
+    constexpr RiderType Rest  = R & ~First;
+    constexpr int       Idx   = rider_index(First);
 
-inline Square lsb(Bitboard b);
+    const Magic& m = Magics[Idx][s];
+    if constexpr (Rest != NO_RIDER)
+        return m.attacks[m.index(occupied)] | rider_attacks_bb<Rest>(s, occupied);
+    else
+        return m.attacks[m.index(occupied)];
+}
 
 inline Bitboard rider_attacks_bb(RiderType R, Square s, Bitboard occupied) {
 
-    assert(R != NO_RIDER && !(R & (R - 1)));  // exactly one bit
-    const Magic& m = magics[lsb(R)][s];       // re-use Bitboard lsb for riders
+    assert(R != NO_RIDER && !(R & (R - 1)));       // exactly one bit
+    const Magic& m = Magics[lsb(PieceSet(R))][s];  // re-use piece set lsb for riders
     return m.attacks[m.index(occupied)];
 }
 
