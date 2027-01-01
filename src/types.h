@@ -961,9 +961,9 @@ inline Value mg_value(Score s) {
         constexpr T operator|(T d1, T d2) { return (T) ((int) d1 | (int) d2); } \
         constexpr T operator&(T d1, T d2) { return (T) ((int) d1 & (int) d2); } \
         constexpr T operator^(T d1, T d2) { return (T) ((int) d1 ^ (int) d2); } \
-        inline T&   operator|=(T& d1, T d2) { return (T&) ((int&) d1 |= (int) d2); } \
-        inline T&   operator&=(T& d1, T d2) { return (T&) ((int&) d1 &= (int) d2); } \
-        inline T&   operator^=(T& d1, T d2) { return (T&) ((int&) d1 ^= (int) d2); }
+        inline T&   operator|=(T& d1, T d2) { return d1 = d1 | d2; } \
+        inline T&   operator&=(T& d1, T d2) { return d1 = d1 & d2; } \
+        inline T&   operator^=(T& d1, T d2) { return d1 = d1 ^ d2; }
 
     #define ENABLE_BASE_OPERATORS_ON(T) \
         constexpr T operator+(T d1, int d2) { return T(int(d1) + d2); } \
@@ -1019,17 +1019,11 @@ constexpr PieceSet operator^(PieceSet ps1, PieceSet ps2) {
     return (PieceSet) ((uint64_t) ps1 ^ (uint64_t) ps2);
 }
 constexpr PieceSet operator^(PieceSet ps, PieceType pt) { return ps ^ piece_set(pt); }
-inline PieceSet&   operator|=(PieceSet& ps1, PieceSet ps2) {
-    return (PieceSet&) ((uint64_t&) ps1 |= (uint64_t) ps2);
-}
-inline PieceSet& operator|=(PieceSet& ps, PieceType pt) { return ps |= piece_set(pt); }
-inline PieceSet& operator&=(PieceSet& ps1, PieceSet ps2) {
-    return (PieceSet&) ((uint64_t&) ps1 &= (uint64_t) ps2);
-}
+inline PieceSet&   operator|=(PieceSet& ps1, PieceSet ps2) { return ps1 = ps1 | ps2; }
+inline PieceSet&   operator|=(PieceSet& ps, PieceType pt) { return ps |= piece_set(pt); }
+inline PieceSet&   operator&=(PieceSet& ps1, PieceSet ps2) { return ps1 = ps1 & ps2; }
 //inline PieceSet& operator&= (PieceSet& ps, PieceType pt) does not make sense
-inline PieceSet& operator^=(PieceSet& ps1, PieceSet ps2) {
-    return (PieceSet&) ((uint64_t&) ps1 ^= (uint64_t) ps2);
-}
+inline PieceSet& operator^=(PieceSet& ps1, PieceSet ps2) { return ps1 = ps1 ^ ps2; }
 inline PieceSet& operator^=(PieceSet& ps, PieceType pt) { return ps ^= piece_set(pt); }
 
 static_assert(piece_set(PAWN) & PAWN);
