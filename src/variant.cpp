@@ -1048,7 +1048,7 @@ Variant* almost_variant() {
 // One queen is replaced by a chancellor
 // https://en.wikipedia.org/wiki/Almost_chess#Sort_of_almost_chess
 Variant* sortofalmost_variant() {
-    Variant* v          = chess_variant();
+    Variant* v          = chess_variant()->init();
     v->pieceToCharTable = "PNBRQ...........CKpnbrq...........ck";
     v->add_piece(CHANCELLOR, 'c');
     v->startFen                   = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBCKBNR w KQkq - 0 1";
