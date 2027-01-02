@@ -53,17 +53,30 @@ describe('Board(uciVariant) ', function () {
   });
 });
 
-describe('Board(uciVariant) with unknown variant', function () {
-  it("it throws an error instead of crashing for unknown variants", () => {
-    const variant = "nonexistentvariant";
-    chai.expect(() => new ffish.Board(variant)).to.throw("Unknown variant");
-    chai.expect(() => ffish.capturesToHand(variant)).to.throw("Unknown variant");
-    chai.expect(() => ffish.startingFen(variant)).to.throw("Unknown variant");
-    chai.expect(() => ffish.validateFen("8/8/8/8/8/8/8/8 w - - 0 1", variant)).to.throw("Unknown variant");
-    // the module remains usable afterwards, also after many errors
-    for (let i = 0; i < 60000; ++i)
-      try { ffish.startingFen(variant); } catch (e) {}
+describe('Functions with unknown variant', function () {
+  it("they throw an error and release all memory", () => {
+    const fen = "8/8/8/8/8/8/8/8 w - - 0 1";
+    // a leak of this name in each call exceeds the initial memory
+    const variant = "x".repeat(10000);
+    const memory = ffish.HEAP8.length;
+    for (const call of [
+      () => new ffish.Board(variant),
+      () => new ffish.Board(variant, fen),
+      () => new ffish.Board(variant, fen, true),
+      () => ffish.capturesToHand(variant),
+      () => ffish.startingFen(variant),
+      () => ffish.validateFen(fen, variant),
+      () => ffish.validateFen(fen, variant, true),
+      () => ffish.readGamePGN(`[Variant "${variant}"]\n\n1. e4 *`),
+    ]) {
+      for (let i = 0; i < 3000; ++i)
+        try { call(); } catch (e) {}
+      chai.expect(call).to.throw(Error, `Unknown variant '${variant}'`);
+      chai.expect(ffish.HEAP8.length).to.equal(memory);
+    }
+    // the module remains usable afterwards
     const board = new ffish.Board("chess");
+    chai.expect(board).to.be.an.instanceof(ffish.Board);
     chai.expect(board.fen()).to.equal("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     board.delete();
   });

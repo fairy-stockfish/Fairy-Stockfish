@@ -67,25 +67,51 @@ inline void save_pop_back(std::string& s) {
     }
 }
 
-// The stack pointer while no function is running
-EM_JS(int, save_stack, (), { return stackSave(); });
-static const int stackBase = save_stack();
-
-// Throws a JavaScript error, since C++ exceptions are disabled. The C++ stack is not
-// unwound, so reset the stack pointer to not lose a part of the stack with each error.
-EM_JS(void, throw_error, (const char* message, int stack), {
-    var error = new Error(UTF8ToString(message));
-    stackRestore(stack);
-    throw error;
+// C++ exceptions are disabled, and a JavaScript error thrown while C++ functions are running would
+// leak their memory. So store the error, and throw it once the called function has returned.
+EM_JS(void, set_error, (const char* message), {
+    Module["pendingError"] = new Error(UTF8ToString(message));
 });
 
+// Lets the functions that look up a variant throw the stored error, all of which have to be listed
+// here. Proxies keep the properties of the functions, which embind uses for overloads and classes.
+// The setter is needed because embind replaces functions once their argument types are registered.
+EM_JS(void, add_error_checks, (), {
+    function check(result) {
+        var error = Module["pendingError"];
+        if (!error)
+            return result;
+        Module["pendingError"] = null;
+        if (result.delete)
+            result.delete();
+        throw error;
+    }
+    var handler       = {};
+    handler.apply     = function(func, self, args) { return check(func.apply(self, args)); };
+    handler.construct = function(func, args) { return check(Reflect.construct(func, args)); };
+
+    var names = [ "Board", "readGamePGN", "capturesToHand", "startingFen", "validateFen" ];
+    names.forEach(function(name) {
+        var proxy;
+        var accessor = {};
+        accessor.get = function() { return proxy; };
+        accessor.set = function(func) { proxy = new Proxy(func, handler); };
+        accessor.set(Module[name]);
+        Object.defineProperty(Module, name, accessor);
+    });
+});
+
+// Returns nullptr and stores an error if the variant is unknown
 const Variant* get_variant(const std::string& uciVariant) {
     initialize_stockfish();
     if (uciVariant.size() == 0 || uciVariant == "Standard" || uciVariant == "standard")
         return variants.find("chess")->second;
     auto it = variants.find(uciVariant);
     if (it == variants.end())
-        throw_error(("Unknown variant '" + uciVariant + "'").c_str(), stackBase);
+    {
+        set_error(("Unknown variant '" + uciVariant + "'").c_str());
+        return nullptr;
+    }
     return it->second;
 }
 
@@ -474,6 +500,8 @@ class Board {
 
     void init(std::string uciVariant, std::string fen, bool is960) {
         v = get_variant(uciVariant);
+        if (!v)
+            return;
         UCI::init_variant(v);
         this->resetStates();
         if (fen == "")
@@ -515,17 +543,17 @@ void load_variant_config(std::string variantInitContent) {
 
 bool captures_to_hand(std::string uciVariant) {
     const Variant* v = get_variant(uciVariant);
-    return v->capturesToHand;
+    return v && v->capturesToHand;
 }
 
 std::string starting_fen(std::string uciVariant) {
     const Variant* v = get_variant(uciVariant);
-    return v->startFen;
+    return v ? v->startFen : "";
 }
 
 int validate_fen(std::string fen, std::string uciVariant, bool chess960) {
     const Variant* v = get_variant(uciVariant);
-    return FEN::validate_fen(fen, v, chess960);
+    return v ? FEN::validate_fen(fen, v, chess960) : 0;
 }
 
 int validate_fen(std::string fen, std::string uciVariant) {
@@ -646,6 +674,9 @@ Game read_game_pgn(std::string pgn) {
                 it = game.header.find("FEN");
                 if (it != game.header.end())
                     game.fen = it->second;
+
+                if (!get_variant(game.variant))
+                    return game;
 
                 game.board      = std::make_unique<Board>(game.variant, game.fen, game.is960);
                 game.parsedGame = true;
@@ -825,6 +856,7 @@ EMSCRIPTEN_BINDINGS(ffish_js) {
     function("validateFen", select_overload<int(std::string, std::string)>(&ffish::validate_fen));
     function("validateFen",
              select_overload<int(std::string, std::string, bool)>(&ffish::validate_fen));
+    add_error_checks();
     // TODO: enable to string conversion method
     // .class_function("getStringFromInstance", &Board::get_string_from_instance);
 }
