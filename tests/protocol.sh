@@ -53,7 +53,7 @@ cat << EOF > uciepkeys.exp
    send "setoption name UCI_Variant value berolina\\n"
    set keys {}
    foreach squares {- e5 e6 e5e6} {
-      send "position fen 4k3/8/8/3P1P2/8/8/8/4K3 w - \$squares 0 1\\n"
+      send "position fen 4k3/8/8/3P1P2/4p3/8/8/4K3 w - \$squares 0 1\\n"
       send "d\\n"
       expect -re {Fen: ([^\n\r]*)}
       expect -re {Key: ([0-9A-F]+)} {lappend keys \$expect_out(1,string)}

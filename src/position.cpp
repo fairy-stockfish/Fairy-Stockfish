@@ -371,7 +371,9 @@ Position& Position::set(const Variant*  v,
         {
             if (token == ']')
                 continue;
-            else if ((idx = piece_to_char().find(token)) != string::npos)
+            // Limit the number of pieces to the range of the hash keys
+            else if ((idx = piece_to_char().find(token)) != string::npos
+                     && count_in_hand(color_of(Piece(idx)), type_of(Piece(idx))) < SQUARE_NB - 1)
                 add_to_hand(Piece(idx));
         }
 
@@ -516,6 +518,21 @@ Position& Position::set(const Variant*  v,
                             && !((pieces(WHITE) | pieces(BLACK))
                                  & (epSquare | (epSquare + pawn_push(sideToMove)))))))
                     st->epSquares |= epSquare;
+            }
+
+        // Skip en passant squares without a piece that can be captured. This is either
+        // a piece on one of the squares or the closest piece behind an empty square.
+        if (Bitboard occupied = st->epSquares & pieces())
+        {
+            if (occupied & ~pieces(~sideToMove))
+                st->epSquares = 0;
+        }
+        else
+            for (Bitboard b = st->epSquares; b;)
+            {
+                Square s = pop_lsb(b);
+                if (!(pieces(~sideToMove) & forward_file_bb(~sideToMove, s)))
+                    st->epSquares ^= s;
             }
     }
 

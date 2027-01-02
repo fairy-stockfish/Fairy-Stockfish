@@ -439,6 +439,31 @@ class TestPyffish(unittest.TestCase):
         result = sf.set_option("UCI_Variant", "capablanca")
         self.assertIsNone(result)
 
+    def test_castling_outside_of_board(self):
+        sf.load_variant_config("""[offboard1:chess]
+castlingKingsideFile = a
+[offboard2:chess]
+castlingRank = 10
+[offboard3:chess]
+castlingRookKingsideFile = 9999
+""")
+        self.assertNotIn("offboard1", sf.variants())
+        self.assertNotIn("offboard2", sf.variants())
+        # invalid values are ignored
+        self.assertEqual(len(sf.legal_moves("offboard3", "startpos", [])), 20)
+
+    def test_valid_but_impossible_fens(self):
+        # en passant square without a piece to be captured
+        fen = "rnbqkbnr/pppp1ppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d5 0 1"
+        for variant in ("chess", "pawnsideways"):
+            with self.subTest(variant=variant):
+                self.assertEqual(sf.validate_fen(fen, variant), sf.FEN_OK)
+                self.assertNotIn("e4d5", sf.legal_moves(variant, fen, []))
+        # more pieces in hand than squares
+        fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[{}] w KQkq - 0 1".format("P" * 1000000)
+        self.assertEqual(sf.validate_fen(fen, "crazyhouse"), sf.FEN_OK)
+        self.assertEqual(len(sf.legal_moves("crazyhouse", fen, [])), 52)
+
     def test_two_boards(self):
         self.assertFalse(sf.two_boards("chess"))
         self.assertTrue(sf.two_boards("bughouse"))
@@ -1579,6 +1604,17 @@ class TestPyffish(unittest.TestCase):
             with self.subTest(variant=variant):
                 fen = sf.start_fen(variant)
                 self.assertEqual(sf.validate_fen(fen, variant), sf.FEN_OK)
+
+        # several en passant squares
+        self.assertEqual(sf.validate_fen("2f1b1nk/qs1rb3/w2p4/p1s1p2p/1p1S1spW/2p5/5PP1/PPP1PS1P/KS1P1FSQ/1NBBR3 w - f6f7 0 24", "wolf"), sf.FEN_OK)
+        # additional rooks outside of the castling rank
+        sf.load_variant_config("[fourrooks:chess]\nstartFen = rnbqkbnr/pppppppp/r6r/8/8/R6R/PPPPPPPP/RNBQKBNR w KQkq - 0 1\n")
+        self.assertEqual(sf.validate_fen("rnbqkbnr/pppppppp/8/r6r/8/R6R/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "fourrooks"), sf.FEN_OK)
+        # a king can approach the other one from outside of its mobility region
+        sf.load_variant_config("[nearkings:chess]\nmobilityRegionWhiteKing = *1 *2 *3 *4\nmobilityRegionBlackKing = *4 *5 *6 *7 *8\n")
+        self.assertEqual(sf.validate_fen("8/8/8/3k4/3K4/8/8/8 w - - 0 1", "nearkings"), sf.FEN_OK)
+        self.assertEqual(sf.validate_fen("8/8/8/8/3k4/3K4/8/8 w - - 0 1", "nearkings"), sf.FEN_OK)
+        self.assertNotEqual(sf.validate_fen("8/8/8/8/2kK4/8/8/8 w - - 0 1", "nearkings"), sf.FEN_OK)
 
     def test_validate_fen_out_of_bounds(self):
         cases = (
