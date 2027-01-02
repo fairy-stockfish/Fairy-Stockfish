@@ -50,8 +50,6 @@ void initialize_stockfish() {
     Bitboards::init();
     Position::init();
     Bitbases::init();
-    // Piece tables were reset above, so the next init_variant() must rebuild them
-    UCI::reset_variant_cache();
 }
 
 #define DELIM " "
