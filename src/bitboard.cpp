@@ -240,15 +240,17 @@ std::string Bitboards::pretty(Bitboard b) {
 }
 
 /// Bitboards::init_pieces() initializes piece move/attack bitboards and rider types
+/// of the given piece types
 
-void Bitboards::init_pieces() {
+void Bitboards::init_pieces(PieceSet pieceTypes) {
 
-    PinUnsafeTypes = NO_PIECE_SET;
-    SniperTypes    = NO_PIECE_SET;
-    DivergentTypes = NO_PIECE_SET;
+    PinUnsafeTypes &= ~pieceTypes;
+    SniperTypes &= ~pieceTypes;
+    DivergentTypes &= ~pieceTypes;
 
-    for (PieceType pt = PAWN; pt <= KING; ++pt)
+    while (pieceTypes)
     {
+        const PieceType  pt = pop_lsb(pieceTypes);
         const PieceInfo* pi = pieceMap.find(pt)->second;
 
         // Detect rider types
@@ -376,7 +378,7 @@ void Bitboards::init() {
         table = init_magics(rider, table);
     assert(table == attackTable + AttackTableSize);
 
-    init_pieces();
+    init_pieces(~piece_set(NO_PIECE_TYPE));
 
     for (Square s1 = SQ_A1; s1 <= SQ_MAX; ++s1)
     {

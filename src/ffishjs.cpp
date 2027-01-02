@@ -91,7 +91,7 @@ inline bool is_move_none(Move move, const std::string& strMove, const Position& 
 class Board {
     // note: we can't use references for strings here due to conversion to JavaScript
     // note: the piece tables are global, so methods that generate or make moves or look up attacks
-    // have to call UCI::init_variant() first. It returns at once if the variant is already active.
+    // have to call UCI::init_variant() first. It is cheap if the custom pieces are the same.
    private:
     const Variant*    v;
     StateListPtr      states;
@@ -504,7 +504,6 @@ void load_variant_config(std::string variantInitContent) {
     if (!Board::sfInitialized)
         initialize_stockfish();
     variants.parse_istream<false>(ss);
-    UCI::reset_variant_cache();
     Options["UCI_Variant"].set_combo(variants.get_keys());
     Board::sfInitialized = true;
 }

@@ -44,9 +44,10 @@ struct PieceInfo {
 };
 
 struct PieceMap: public std::map<PieceType, const PieceInfo*> {
-    void init(const Variant* v = nullptr);
-    void add(PieceType pt, const PieceInfo* v);
-    void clear_all();
+    void     init();
+    PieceSet set_custom_pieces(const Variant* v);
+    void     add(PieceType pt, const PieceInfo* v);
+    void     clear_all();
 };
 
 extern PieceMap pieceMap;

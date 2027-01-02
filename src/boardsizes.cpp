@@ -23,7 +23,6 @@
 #include <iostream>
 #include <sstream>
 
-#include "uci.h"
 #include "variant.h"
 
 namespace Stockfish {
@@ -69,10 +68,7 @@ static void parse(const std::string& config) {
         std::cerr.clear();
 }
 
-void load_own_variants(const std::string& config) {
-    parse<false>(config);
-    UCI::reset_variant_cache();
-}
+void load_own_variants(const std::string& config) { parse<false>(config); }
 
 void check_own_variants(const std::string& config) { parse<true>(config); }
 
