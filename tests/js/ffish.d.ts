@@ -9,11 +9,11 @@ export interface ModuleOptions {
     logReadFiles?: boolean;
     printWithColors?: boolean;
     onAbort?: (status: string | number) => void;
-    onRuntimeInitialized?: (loadedModule: FairyStockfish) => void;
+    onRuntimeInitialized?: () => void;
     noExitRuntime?: boolean;
     noInitialRun?: boolean;
-    preInit?: () => void | (() => void)[];
-    preRun?: () => void | (() => void)[];
+    preInit?: (() => void) | (() => void)[];
+    preRun?: (() => void) | (() => void)[];
     print?: (text: string) => void;
     printErr?: (text: string) => void;
     mainScriptUrlOrBlob?: string;
@@ -25,7 +25,7 @@ export interface FairyStockfish {
     Notation: typeof Notation;
     Termination: typeof Termination;
     info(): string;
-    setOption<T>(name: string, value: T): void;
+    setOption(name: string, value: string): void;
     setOptionInt(name: string, value: number): void;
     setOptionBool(name: string, value: boolean): void;
     readGamePGN(pgn: string): Game;
