@@ -6,7 +6,7 @@
 
 **Repository Statistics:**
 - **Languages:** C++17 (primary), Python, JavaScript, Shell scripts
-- **Architecture:** Multi-protocol chess engine (UCI, UCCI, USI, XBoard/CECP)
+- **Architecture:** Multi-protocol chess engine (UCI, UCCI, USI, UCI-cyclone, XBoard/CECP)
 - **Target Platforms:** Windows, Linux, macOS, Android, WebAssembly
 - **Supported Variants:** 90+ chess variants including regional, historical, and modern variants
 
@@ -64,14 +64,14 @@ npm install ffish
 
 ## Testing & Validation
 
-All test commands below assume the current directory is `src/`.
+All test commands below assume the current directory is `src/`. The tests of large board variants, including `../tests/protocol.sh` and `../tests/perft.sh all`, need a build with `largeboards=yes`.
 
 ### Core Engine Tests
 ```bash
 # Basic functionality test
 ./stockfish bench
 
-# Variant-specific benchmarks
+# Variant-specific benchmarks (large board variants)
 ./stockfish bench xiangqi
 ./stockfish bench shogi
 ./stockfish bench capablanca

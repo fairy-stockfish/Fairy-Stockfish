@@ -40,13 +40,16 @@ Load the API in JavaScript:
 const ffish = require('ffish');
 ```
 
+Loading fails with `Failed to parse URL` if the global function `fetch` exists (Node.js 18 or later).
+In this case call `delete globalThis.fetch` before `require()`.
+
 ### ES6 module
 
 ```javascript
 import Module from 'ffish-es6';
 let ffish = null;
 
-new Module().then(loadedModule => {
+Module().then(loadedModule => {
     ffish = loadedModule;
     console.log(`initialized ${ffish} ${loadedModule}`);
 });
@@ -59,26 +62,29 @@ Show all available variants supported by _Fairy-Stockfish_ and **ffish.js**.
 ```javascript
 ffish.variants()
 ```
+```
+3check 5check ai-wok almost amazon amazons antichess armageddon asean ataxx
+atomar atomic berolina breakthrough bughouse cambodian capablanca capahouse
+caparandom centaur chancellor chaturanga checkshogi chess chessgi chigorin
+clobber clobber10 codrus coregal courier crazyhouse dobutsu dragon duck
+embassy euroshogi extinction fairy fischerandom flipello flipello10 flipersi
+fox-and-hounds gardner georgian giveaway gorogoro gothic grand grasshopper
+gustav3 hoppelpoppel horde isolation isolation7x7 janggi janggicasual
+janggimodern janggitraditional janus jesonmor joust judkins karouk kinglet
+kingofthehill knightmate koedem kyotoshogi legan loop losalamos losers makpong
+makruk manchu micro mini minishogi minixiangqi misere modern newzealand
+nightrider nocastle nocheckatomic normal okisakishogi omicron opulent paradigm
+pawnback pawnsideways perfect petrified placement pocketknight raazuvaa
+racingkings seirawan shako shatar shatranj shogi shoshogi shouse sittuyin
+snailtrail sortofalmost spartan suicide supply tencubed threekings torishogi
+torpedo troitzky wolf xiangqi yarishogi
+```
 Creating a board of an unknown variant throws an `Error`.
-```
-3check 3check-crazyhouse 5check ai-wok almost amazon anti-losalamos antichess\
-armageddon asean ataxx atomic breakthrough bughouse cambodian capablanca\
-capahouse caparandom centaur cfour chancellor chaturanga chess chessgi chigorin\
-clobber clobber10 codrus coffeehouse courier crazyhouse dobutsu embassy euroshogi\
-extinction fairy fischerandom flipello flipersi gardner gemini giveaway gorogoro\
-gothic grand grandhouse hoppelpoppel horde indiangreat janggi janggicasual\
-janggihouse janggimodern janggitraditional janus jesonmor judkins karouk kinglet\
-kingofthehill knightmate koedem kyotoshogi loop losalamos losers makpong makruk\
-makrukhouse manchu micro mini minishogi minixiangqi modern newzealand nocastle\
-nocheckatomic normal orda pawnsonly peasant placement pocketknight racingkings\
-seirawan semitorpedo shako shatar shatranj shogi shogun shouse sittuyin suicide\
-supply threekings tictactoe upsidedown weak xiangqi xiangqihouse
-```
 
 ### Board object
 
 Create a new variant board from its default starting position.
-The event `onRuntimeInitialized` ensures that the wasm file was properly loaded.
+Functions can only be called after the event `onRuntimeInitialized`, which ensures that the wasm file was properly loaded.
 
 ```javascript
 ffish['onRuntimeInitialized'] = () => {
@@ -151,6 +157,7 @@ Fen: rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3
 Sfen: rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR b - 5
 Key: B3745CFB306496E9
 Checkers:
+Chased:
 ```
 
 ## Move generation and application
@@ -184,7 +191,7 @@ Read a string from a file and parse it as a single PGN game.
 
 ```javascript
 fs = require('fs');
-let pgnFilePath = "data/pgn/kasparov-deep-blue-1997.pgn"
+let pgnFilePath = "../pgn/deep_blue_kasparov_1997.pgn"
 
 fs.readFile(pgnFilePath, 'utf8', function (err,data) {
   if (err) {
@@ -204,17 +211,17 @@ fs.readFile(pgnFilePath, 'utf8', function (err,data) {
   let finalFen = board.fen();
   board.delete();
   game.delete();
-}
+});
 ```
 
 ## Custom variants
 
 Fairy-Stockfish also allows defining custom variants by loading a configuration file.
 
-See e.g. the configuration for **connect4**, **tictactoe** or **janggihouse** in [variants.ini](https://github.com/ianfab/Fairy-Stockfish/blob/master/src/variants.ini).
+See e.g. the configuration for **cfour**, **tictactoe** or **janggihouse** in [variants.ini](https://github.com/ianfab/Fairy-Stockfish/blob/master/src/variants.ini).
 ```javascript
 fs = require('fs');
-let configFilePath = './variants.ini';
+let configFilePath = '../../src/variants.ini';
  fs.readFile(configFilePath, 'utf8', function (err,data) {
    if (err) {
      return console.log(err);
@@ -277,6 +284,8 @@ DOCKER_USER=$(id -u):$(id -g) docker compose run --rm emscripten make -f Makefil
 npm install
 npm test
 ```
+
+With Node.js 18 or later use `NODE_OPTIONS=--no-experimental-fetch npm test`, see above.
 
 ## Instructions to run the example server
 ```bash
