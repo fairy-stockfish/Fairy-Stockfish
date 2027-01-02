@@ -371,7 +371,13 @@ Position& Position::set(const Variant*  v,
         {
             if (token == ']')
                 continue;
-            else if ((idx = piece_to_char().find(token)) != string::npos)
+            // Limit the number of pieces to the range of the hash keys. If captured pieces
+            // go to the hand, all pieces can end up there.
+            else if ((idx = piece_to_char().find(token)) != string::npos
+                     && (captures_to_hand()
+                           ? count<ALL_PIECES>() + count_in_hand(ALL_PIECES)
+                           : count_in_hand(color_of(Piece(idx)), type_of(Piece(idx))))
+                          < SQUARE_NB - 1)
                 add_to_hand(Piece(idx));
         }
 
@@ -517,6 +523,21 @@ Position& Position::set(const Variant*  v,
                                  & (epSquare | (epSquare + pawn_push(sideToMove)))))))
                     st->epSquares |= epSquare;
             }
+
+        // Skip en passant squares without a piece that can be captured. This is either
+        // a piece on one of the squares or the closest piece behind an empty square.
+        if (Bitboard occupied = st->epSquares & pieces())
+        {
+            if (occupied & ~pieces(~sideToMove))
+                st->epSquares = 0;
+        }
+        else
+            for (Bitboard b = st->epSquares; b;)
+            {
+                Square s = pop_lsb(b);
+                if (!(pieces(~sideToMove) & forward_file_bb(~sideToMove, s)))
+                    st->epSquares ^= s;
+            }
     }
 
     // Check counter for nCheck
@@ -616,6 +637,11 @@ void Position::set_castling_right(Color c, Square rfrom) {
     assert(st->castlingKingSquare[c] != SQ_NONE);
     Square         kfrom = st->castlingKingSquare[c];
     CastlingRights cr    = c & (kfrom < rfrom ? KING_SIDE : QUEEN_SIDE);
+
+    // King and rook have to stay on the board
+    if (cr & KING_SIDE ? castling_kingside_file() == FILE_A || castling_kingside_file() > max_file()
+                       : castling_queenside_file() >= max_file())
+        return;
 
     st->castlingRights |= cr;
     castlingRightsMask[kfrom] |= cr;

@@ -129,7 +129,7 @@ inline std::string piece(const Position& pos, Move m, Notation n) {
         && type_of(m) != DROP)
         return "";
     // Tandem pawns
-    else if (n == NOTATION_XIANGQI_WXF
+    else if (n == NOTATION_XIANGQI_WXF && type_of(m) != DROP
              && popcount(pos.pieces(us, pt) & file_bb(from))
                   >= 3 - multi_tandem(pos.pieces(us, pt)))
         return std::to_string(popcount(forward_file_bb(us, from) & pos.pieces(us, pt)) + 1);
@@ -566,16 +566,15 @@ class CharBoard {
         }
         return s;
     }
-    /// Returns all square positions for a given piece
+    /// Returns all square positions for a given piece on a rank
     std::vector<CharSquare>
-    get_squares_for_pieces(Color color, PieceSet ps, const std::string& pieceChars) const {
+    get_squares_for_pieces(Color color, PieceSet ps, const std::string& pieceChars, int r) const {
         std::vector<CharSquare> squares;
         size_t                  pcIdx;
-        for (int r = 0; r < nbRanks; ++r)
-            for (int c = 0; c < nbFiles; ++c)
-                if ((pcIdx = pieceChars.find(get_piece(r, c))) != std::string::npos
-                    && (ps & type_of(Piece(pcIdx))) && color_of(Piece(pcIdx)) == color)
-                    squares.emplace_back(CharSquare(r, c));
+        for (int c = 0; c < nbFiles; ++c)
+            if ((pcIdx = pieceChars.find(get_piece(r, c))) != std::string::npos
+                && (ps & type_of(Piece(pcIdx))) && color_of(Piece(pcIdx)) == color)
+                squares.emplace_back(CharSquare(r, c));
         return squares;
     }
     friend std::ostream& operator<<(std::ostream& os, const CharBoard& board);
@@ -745,8 +744,17 @@ inline Validation fill_char_board(CharBoard&         board,
 }
 
 inline Validation check_touching_kings(const CharBoard&                 board,
-                                       const std::array<CharSquare, 2>& kingPositions) {
-    if (non_root_euclidian_distance(kingPositions[WHITE], kingPositions[BLACK]) <= 2)
+                                       const std::array<CharSquare, 2>& kingPositions,
+                                       const Variant*                   v) {
+    // A king only attacks squares in its mobility region, so it can
+    // approach a king that can not capture it
+    auto attacks = [&](Color c) {
+        const CharSquare& s = kingPositions[~c];
+        return !v->mobilityRegion[c][KING]
+            || (v->mobilityRegion[c][KING] & make_square(File(s.fileIdx), Rank(s.rowIdx)));
+    };
+    if (non_root_euclidian_distance(kingPositions[WHITE], kingPositions[BLACK]) <= 2
+        && attacks(WHITE) && attacks(BLACK))
     {
         std::cerr << "King pieces are next to each other." << std::endl;
         std::cerr << board << std::endl;
@@ -1016,29 +1024,16 @@ inline Validation check_number_of_kings(const std::string& fenBoard,
 
 
 inline Validation check_en_passant_square(const std::string& enPassantInfo) {
-    if (enPassantInfo.size() != 1 || enPassantInfo[0] != '-')
-    {
-        if (enPassantInfo.size() != 2)
-        {
-            std::cerr << "Invalid en-passant square '" << enPassantInfo
-                      << "'. Expects 2 characters. Actual: " << enPassantInfo.size()
-                      << " character(s)." << std::endl;
-            return NOK;
-        }
-        if (!isalpha(enPassantInfo[0]))
-        {
-            std::cerr << "Invalid en-passant square '" << enPassantInfo
-                      << "'. Expects 1st character to be a letter." << std::endl;
-            return NOK;
-        }
-        if (!isdigit(enPassantInfo[1]))
-        {
-            std::cerr << "Invalid en-passant square '" << enPassantInfo
-                      << "'. Expects 2nd character to be a digit." << std::endl;
-            return NOK;
-        }
-    }
-    return OK;
+    if (enPassantInfo == "-")
+        return OK;
+    // Pieces with longer initial moves can have several en passant squares
+    bool valid = !enPassantInfo.empty() && enPassantInfo.size() % 2 == 0;
+    for (size_t i = 0; valid && i < enPassantInfo.size(); i += 2)
+        valid = isalpha(enPassantInfo[i]) && isdigit(enPassantInfo[i + 1]);
+    if (!valid)
+        std::cerr << "Invalid en-passant square '" << enPassantInfo
+                  << "'. Expects a letter and a digit for each square." << std::endl;
+    return valid ? OK : NOK;
 }
 
 
@@ -1156,6 +1151,21 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
     {
         if (check_pocket_info(fenParts[0], nbRanks, v, pocket) == NOK)
             return FEN_INVALID_POCKET_INFO;
+
+        // Same limits as in Position::set()
+        std::ptrdiff_t nbPieces = 0;
+        if (!v->capturesToHand)
+            for (char c : v->pieceToChar)
+                nbPieces = std::max(nbPieces, std::count(pocket.begin(), pocket.end(), c));
+        else if (!pocket.empty())
+            nbPieces = std::count_if(fenParts[0].begin(), fenParts[0].end(), [&](char c) {
+                return contains(v->pieceToChar, c) || contains(v->pieceToCharSynonyms, c);
+            });
+        if (nbPieces >= SQUARE_NB)
+        {
+            std::cerr << "Too many pieces in hand." << std::endl;
+            return FEN_INVALID_POCKET_INFO;
+        }
     }
 
     // check for number of kings
@@ -1177,7 +1187,7 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
               board.get_square_for_piece(v->pieceToChar[make_piece(WHITE, KING)]);
             kingPositions[BLACK] =
               board.get_square_for_piece(v->pieceToChar[make_piece(BLACK, KING)]);
-            if (check_touching_kings(board, kingPositions) == NOK)
+            if (check_touching_kings(board, kingPositions, v) == NOK)
                 return FEN_TOUCHING_KINGS;
         }
     }
@@ -1238,9 +1248,11 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
                   v->pieceToChar[make_piece(BLACK, v->castlingKingPiece[BLACK])]);
                 std::array<std::vector<CharSquare>, 2> rookPositionsStart;
                 rookPositionsStart[WHITE] = startBoard.get_squares_for_pieces(
-                  WHITE, v->castlingRookPieces[WHITE], v->pieceToChar);
+                  WHITE, v->castlingRookPieces[WHITE], v->pieceToChar,
+                  relative_rank(WHITE, v->castlingRank, v->maxRank));
                 rookPositionsStart[BLACK] = startBoard.get_squares_for_pieces(
-                  BLACK, v->castlingRookPieces[BLACK], v->pieceToChar);
+                  BLACK, v->castlingRookPieces[BLACK], v->pieceToChar,
+                  relative_rank(BLACK, v->castlingRank, v->maxRank));
 
                 if (check_standard_castling(castlingInfoSplitted, board, kingPositions,
                                             kingPositionsStart, rookPositionsStart, v)

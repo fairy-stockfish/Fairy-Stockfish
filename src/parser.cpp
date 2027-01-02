@@ -48,19 +48,19 @@ bool set(const std::string& value, Rank& target) {
 template<>
 bool set(const std::string& value, File& target) {
     std::stringstream ss(value);
+    int               file;
     if (isdigit(ss.peek()))
-    {
-        int i;
-        ss >> i;
-        target = File(i - 1);
-    }
+        ss >> file;
     else
     {
-        char c;
+        char c = 0;
         ss >> c;
-        target = File(c - 'a');
+        file = c - 'a' + 1;
     }
-    return !ss.fail() && target >= FILE_A && target <= FILE_MAX;
+    if (ss.fail() || file < 1 || file > FILE_MAX + 1)
+        return false;
+    target = File(file - 1);
+    return true;
 }
 
 template<>
@@ -289,10 +289,11 @@ Variant* VariantParser<DoCheck>::parse() {
 
 template<bool DoCheck>
 Variant* VariantParser<DoCheck>::parse(Variant* v) {
-    // Variants with an invalid number of ranks are rejected
+    // Variants with an invalid number of ranks or files are rejected
     if (config.count("maxRank") && !parse_attribute("maxRank", v->maxRank))
         v->maxRank = RANK_NB;
-    parse_attribute("maxFile", v->maxFile);
+    if (config.count("maxFile") && !parse_attribute("maxFile", v->maxFile))
+        v->maxFile = FILE_NB;
     // The regions below can only be calculated if the board size is supported
     if (v->maxRank < RANK_1 || v->maxRank > RANK_MAX || v->maxFile < FILE_A
         || v->maxFile > FILE_MAX)
@@ -675,8 +676,6 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
         // Contradictory options
         if (!v->checking && v->checkCounting)
             std::cerr << "checkCounting=true requires checking=true." << std::endl;
-        if (v->castling && v->castlingRank > v->maxRank)
-            std::cerr << "Inconsistent settings: castlingRank > maxRank." << std::endl;
         if (v->castling && v->castlingQueensideFile > v->castlingKingsideFile)
             std::cerr << "Inconsistent settings: castlingQueensideFile > castlingKingsideFile."
                       << std::endl;
@@ -699,6 +698,9 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     // Check for limitations. These combinations of options are not supported
     // and would lead to crashes or incorrect move generation/game results,
     // so the variant is rejected (see VariantMap::parse_istream).
+
+    if (v->castling && v->castlingRank > v->maxRank)
+        errors.push_back("castlingRank is outside of the board.");
 
     // Drops are generated without a gating square, but walling would still
     // place a wall on the square decoded from the drop move.
