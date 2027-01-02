@@ -67,16 +67,51 @@ inline void save_pop_back(std::string& s) {
     }
 }
 
+// C++ exceptions are disabled, and a JavaScript error thrown while C++ functions are running would
+// leak their memory. So store the error, and throw it once the called function has returned.
+EM_JS(void, set_error, (const char* message), {
+    Module["pendingError"] = new Error(UTF8ToString(message));
+});
+
+// Lets the functions that look up a variant throw the stored error, all of which have to be listed
+// here. Proxies keep the properties of the functions, which embind uses for overloads and classes.
+// The setter is needed because embind replaces functions once their argument types are registered.
+EM_JS(void, add_error_checks, (), {
+    function check(result) {
+        var error = Module["pendingError"];
+        if (!error)
+            return result;
+        Module["pendingError"] = null;
+        if (result.delete)
+            result.delete();
+        throw error;
+    }
+    var handler       = {};
+    handler.apply     = function(func, self, args) { return check(func.apply(self, args)); };
+    handler.construct = function(func, args) { return check(Reflect.construct(func, args)); };
+
+    var names = [ "Board", "readGamePGN", "capturesToHand", "startingFen", "validateFen" ];
+    names.forEach(function(name) {
+        var proxy;
+        var accessor = {};
+        accessor.get = function() { return proxy; };
+        accessor.set = function(func) { proxy = new Proxy(func, handler); };
+        accessor.set(Module[name]);
+        Object.defineProperty(Module, name, accessor);
+    });
+});
+
+// Returns nullptr and stores an error if the variant is unknown
 const Variant* get_variant(const std::string& uciVariant) {
     initialize_stockfish();
     if (uciVariant.size() == 0 || uciVariant == "Standard" || uciVariant == "standard")
         return variants.find("chess")->second;
     auto it = variants.find(uciVariant);
     if (it == variants.end())
-        // throw a JavaScript error, since C++ exceptions are disabled
-        emscripten::val::global("Error")
-          .new_(std::string("Unknown variant '") + uciVariant + "'")
-          .throw_();
+    {
+        set_error(("Unknown variant '" + uciVariant + "'").c_str());
+        return nullptr;
+    }
     return it->second;
 }
 
@@ -465,6 +500,8 @@ class Board {
 
     void init(std::string uciVariant, std::string fen, bool is960) {
         v = get_variant(uciVariant);
+        if (!v)
+            return;
         UCI::init_variant(v);
         this->resetStates();
         if (fen == "")
@@ -505,17 +542,17 @@ void load_variant_config(std::string variantInitContent) {
 
 bool captures_to_hand(std::string uciVariant) {
     const Variant* v = get_variant(uciVariant);
-    return v->capturesToHand;
+    return v && v->capturesToHand;
 }
 
 std::string starting_fen(std::string uciVariant) {
     const Variant* v = get_variant(uciVariant);
-    return v->startFen;
+    return v ? v->startFen : "";
 }
 
 int validate_fen(std::string fen, std::string uciVariant, bool chess960) {
     const Variant* v = get_variant(uciVariant);
-    return FEN::validate_fen(fen, v, chess960);
+    return v ? FEN::validate_fen(fen, v, chess960) : 0;
 }
 
 int validate_fen(std::string fen, std::string uciVariant) {
@@ -568,6 +605,13 @@ size_t find_line_end(const std::string& pgn, size_t curIdx) {
     return std::min(pgn.find('\n', curIdx), pgn.size());
 }
 
+// Returns the index of the next occurrence of the character in the line or the end of the line
+size_t find_in_line(const std::string& pgn, char c, size_t curIdx, size_t lineEnd) {
+    while (curIdx < lineEnd && pgn[curIdx] != c)
+        ++curIdx;
+    return std::min(curIdx, lineEnd);
+}
+
 bool skip_comment(const std::string& pgn, size_t& curIdx, size_t& lineEnd) {
     curIdx = pgn.find('}', curIdx);
     if (curIdx == std::string::npos)
@@ -597,9 +641,9 @@ Game read_game_pgn(std::string pgn) {
             // parse header
             // look for item
             size_t headerKeyStart  = lineStart + 1;
-            size_t headerKeyEnd    = pgn.find(' ', lineStart);
-            size_t headerItemStart = pgn.find('"', headerKeyEnd) + 1;
-            size_t headerItemEnd   = pgn.find('"', headerItemStart);
+            size_t headerKeyEnd    = find_in_line(pgn, ' ', headerKeyStart, lineEnd);
+            size_t headerItemStart = find_in_line(pgn, '"', headerKeyEnd, lineEnd - 1) + 1;
+            size_t headerItemEnd   = find_in_line(pgn, '"', headerItemStart, lineEnd);
 
             // put item into list
             game.header[pgn.substr(headerKeyStart, headerKeyEnd - headerKeyStart)] =
@@ -629,6 +673,9 @@ Game read_game_pgn(std::string pgn) {
                 it = game.header.find("FEN");
                 if (it != game.header.end())
                     game.fen = it->second;
+
+                if (!get_variant(game.variant))
+                    return game;
 
                 game.board      = std::make_unique<Board>(game.variant, game.fen, game.is960);
                 game.parsedGame = true;
@@ -680,16 +727,13 @@ Game read_game_pgn(std::string pgn) {
                 if (pgn[curIdx] == '$')
                 {
                     // we are at a glyph
-                    curIdx = std::min(pgn.find(' ', curIdx), lineEnd);
+                    curIdx = find_in_line(pgn, ' ', curIdx, lineEnd);
                 }
 
                 if (pgn[curIdx] >= '0' && pgn[curIdx] <= '9')
                 {
                     // we are at a move number -> look for next point
-                    curIdx = pgn.find('.', curIdx);
-                    if (curIdx == std::string::npos)
-                        break;
-                    ++curIdx;
+                    curIdx = find_in_line(pgn, '.', curIdx, lineEnd) + 1;
                     // increment if we're at a space
                     while (curIdx < pgn.size() && pgn[curIdx] == ' ')
                         ++curIdx;
@@ -698,7 +742,7 @@ Game read_game_pgn(std::string pgn) {
                         ++curIdx;
                 }
                 // extract sanMove
-                size_t sanMoveEnd = std::min(pgn.find(' ', curIdx), lineEnd);
+                size_t sanMoveEnd = find_in_line(pgn, ' ', curIdx, lineEnd);
                 if (sanMoveEnd > curIdx)
                 {
                     std::string sanMove = pgn.substr(curIdx, sanMoveEnd - curIdx);
@@ -811,6 +855,7 @@ EMSCRIPTEN_BINDINGS(ffish_js) {
     function("validateFen", select_overload<int(std::string, std::string)>(&ffish::validate_fen));
     function("validateFen",
              select_overload<int(std::string, std::string, bool)>(&ffish::validate_fen));
+    add_error_checks();
     // TODO: enable to string conversion method
     // .class_function("getStringFromInstance", &Board::get_string_from_instance);
 }
