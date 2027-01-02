@@ -1673,8 +1673,9 @@ Variant* wolf_variant() {
     v->mainPromotionPawnType[WHITE] = v->mainPromotionPawnType[BLACK] = PAWN;
     v->promotionPawnTypes[WHITE] = v->promotionPawnTypes[BLACK] =
       piece_set(PAWN) | piece_set(CUSTOM_PIECE_1);
-    v->promotionPieceTypes[WHITE] = piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP;
-    v->promotionPieceTypes[BLACK] = piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP;
+    v->promotionPieceTypes[WHITE] =
+      piece_set(QUEEN) | CHANCELLOR | ARCHBISHOP | ROOK | BISHOP | CUSTOM_PIECE_2;
+    v->promotionPieceTypes[BLACK] = v->promotionPieceTypes[WHITE];
     v->promotedPieceType[PAWN]    = CUSTOM_PIECE_3;
     v->promotionRegion[WHITE]     = Rank10BB;
     v->promotionRegion[BLACK]     = Rank1BB;
