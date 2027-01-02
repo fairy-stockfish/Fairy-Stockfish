@@ -299,6 +299,9 @@ void Bitboards::init_pieces(PieceSet pieceTypes) {
         {
             for (Square s = SQ_A1; s <= SQ_MAX; ++s)
             {
+                Bitboard adjacent = file_bb(s) | adjacent_files_bb(s);
+                adjacent &= rank_bb(s) | shift<NORTH>(rank_bb(s)) | shift<SOUTH>(rank_bb(s));
+
                 for (auto modality : {MODALITY_QUIET, MODALITY_CAPTURE})
                 {
                     for (bool initial : {false, true})
@@ -324,10 +327,8 @@ void Bitboards::init_pieces(PieceSet pieceTypes) {
                           sliding_attack<RIDER>(pi->slider[initial][modality], s, 0, c);
                         // Leaps overlapping slides beyond adjacent squares
                         // hide pins from slider_blockers()
-                        if (modality == MODALITY_CAPTURE)
-                            for (Bitboard overlap = sliding & leaper; overlap;)
-                                if (distance(s, pop_lsb(overlap)) > 1)
-                                    PinUnsafeTypes |= pt;
+                        if (modality == MODALITY_CAPTURE && (sliding & leaper & ~adjacent))
+                            PinUnsafeTypes |= pt;
                         pseudo |= sliding;
                         // Hoppers need a hurdle, so they can not reach adjacent squares
                         Bitboard hops =
