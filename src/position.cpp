@@ -1953,11 +1953,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
             board[capsq] = NO_PIECE;
         if (captures_to_hand())
         {
-            Piece pieceToHand =
-              !capturedPromoted || drop_loop() ? ~captured
-              : unpromotedCaptured
-                ? ~unpromotedCaptured
-                : make_piece(~color_of(captured), main_promotion_pawn_type(color_of(captured)));
+            Piece pieceToHand = captured_to_hand(captured, capturedPromoted, unpromotedCaptured);
             add_to_hand(pieceToHand);
             if (!free_drops())
             {
@@ -2379,9 +2375,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck, DirtyPiece& dp
             board[bsq] = NO_PIECE;
             if (captures_to_hand())
             {
-                Piece pieceToHand = !capturedPromoted || drop_loop() ? ~bpc
-                                  : unpromotedCaptured               ? ~unpromotedCaptured
-                                                       : make_piece(~color_of(bpc), PAWN);
+                Piece pieceToHand = captured_to_hand(bpc, capturedPromoted, unpromotedCaptured);
                 add_to_hand(pieceToHand);
                 if (!free_drops())
                 {
@@ -2532,16 +2526,15 @@ void Position::undo_move(Move m) {
                  ? make_piece(color_of(unpromotedBpc), promoted_piece_type(type_of(unpromotedBpc)))
                  : unpromotedBpc;
             bool isPromoted = (st->promotedBycatch | st->demotedBycatch) & bsq;
+            if (!(st->demotedBycatch & bsq))
+                unpromotedBpc = NO_PIECE;
 
             // Update board and piece lists
             if (bpc)
             {
-                put_piece(bpc, bsq, isPromoted,
-                          st->demotedBycatch & bsq ? unpromotedBpc : NO_PIECE);
+                put_piece(bpc, bsq, isPromoted, unpromotedBpc);
                 if (captures_to_hand())
-                    remove_from_hand(!drop_loop() && (st->promotedBycatch & bsq)
-                                       ? make_piece(~color_of(unpromotedBpc), PAWN)
-                                       : ~unpromotedBpc);
+                    remove_from_hand(captured_to_hand(bpc, isPromoted, unpromotedBpc));
             }
         }
         // Reset piece since it exploded itself
@@ -2610,12 +2603,8 @@ void Position::undo_move(Move m) {
             put_piece(st->capturedPiece, capsq, st->capturedpromoted,
                       st->unpromotedCapturedPiece);  // Restore the captured piece
             if (captures_to_hand())
-                remove_from_hand(
-                  !drop_loop() && st->capturedpromoted
-                    ? (st->unpromotedCapturedPiece
-                         ? ~st->unpromotedCapturedPiece
-                         : make_piece(~color_of(st->capturedPiece), main_promotion_pawn_type(us)))
-                    : ~st->capturedPiece);
+                remove_from_hand(captured_to_hand(st->capturedPiece, st->capturedpromoted,
+                                                  st->unpromotedCapturedPiece));
         }
     }
 
@@ -2745,9 +2734,7 @@ Key Position::key_after(Move m) const {
         if (captures_to_hand())
         {
             Piece removeFromHand =
-              !drop_loop() && is_promoted(to)
-                ? make_piece(~color_of(captured), main_promotion_pawn_type(color_of(captured)))
-                : ~captured;
+              captured_to_hand(captured, is_promoted(to), unpromoted_piece_on(to));
             if (!free_drops())
             {
                 int n = pieceCountInHand[color_of(removeFromHand)][type_of(removeFromHand)];

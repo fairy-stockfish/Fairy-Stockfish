@@ -246,6 +246,18 @@ describe('board.pop()', function () {
     chai.expect(board.fen()).to.equal("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
     board.delete();
   });
+  it("it restores the hands if the sides promote different pieces", () => {
+    ffish.loadVariantConfig(`[khanshouse:khans]
+pieceDrops = true
+capturesToHand = true`);
+    const fen = "4k3/8/8/8/8/8/1t~6/B3K3[] w - - 0 1";
+    let board = new ffish.Board("khanshouse", fen);
+    board.push("a1b2");
+    chai.expect(board.fen()).to.equal("4k3/8/8/8/8/8/1B6/4K3[S] b - - 0 1");
+    board.pop();
+    chai.expect(board.fen()).to.equal(fen);
+    board.delete();
+  });
 });
 
 describe('board.pop() without moves', function () {

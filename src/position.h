@@ -417,6 +417,7 @@ class Position {
     int             pieceCountInHand[COLOR_NB][PIECE_TYPE_NB];
     int             virtualPieces;
     Bitboard        promotedPieces;
+    Piece           captured_to_hand(Piece captured, bool isPromoted, Piece unpromoted) const;
     void            add_to_hand(Piece pc);
     void            remove_from_hand(Piece pc);
     void            drop_piece(Piece pc_hand, Piece pc_drop, Square s);
@@ -1617,6 +1618,14 @@ inline Value Position::material_counting_result() const {
         result = VALUE_DRAW;
     }
     return sideToMove == WHITE ? result : -result;
+}
+
+// Returns the piece that goes to the hand of the opponent if a piece is captured
+inline Piece Position::captured_to_hand(Piece captured, bool isPromoted, Piece unpromoted) const {
+    return !isPromoted || drop_loop() ? ~captured
+         : unpromoted
+           ? ~unpromoted
+           : make_piece(~color_of(captured), main_promotion_pawn_type(color_of(captured)));
 }
 
 inline void Position::add_to_hand(Piece pc) {
