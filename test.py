@@ -441,16 +441,27 @@ class TestPyffish(unittest.TestCase):
 
     def test_castling_outside_of_board(self):
         sf.load_variant_config("""[offboard1:chess]
-castlingKingsideFile = a
-[offboard2:chess]
 castlingRank = 10
+[offboard2:chess]
+castlingKingsideFile = a
 [offboard3:chess]
+castlingKingsideFile = i
+[offboard4:chess]
+castlingQueensideFile = h
+castlingKingsideFile = h
+[offboard5:chess]
 castlingRookKingsideFile = 9999
 """)
         self.assertNotIn("offboard1", sf.variants())
-        self.assertNotIn("offboard2", sf.variants())
+        # castling is only possible if king and rook stay on the board
+        fen = "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1"
+        kingMoves = {"e1d1", "e1f1", "e1d2", "e1e2", "e1f2"}
+        for variant, castling in {"offboard2": {"e1c1"}, "offboard3": {"e1c1"}, "offboard4": {"e1h1"}}.items():
+            with self.subTest(variant=variant):
+                moves = sf.legal_moves(variant, fen, [])
+                self.assertEqual({m for m in moves if m.startswith("e1")}, kingMoves | castling)
         # invalid values are ignored
-        self.assertEqual(len(sf.legal_moves("offboard3", "startpos", [])), 20)
+        self.assertEqual(len(sf.legal_moves("offboard5", "startpos", [])), 20)
 
     def test_valid_but_impossible_fens(self):
         # en passant square without a piece to be captured
@@ -459,10 +470,16 @@ castlingRookKingsideFile = 9999
             with self.subTest(variant=variant):
                 self.assertEqual(sf.validate_fen(fen, variant), sf.FEN_OK)
                 self.assertNotIn("e4d5", sf.legal_moves(variant, fen, []))
-        # more pieces in hand than squares
+        # more pieces than the hash keys support, also after a capture
         fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR[{}] w KQkq - 0 1".format("P" * 1000000)
-        self.assertEqual(sf.validate_fen(fen, "crazyhouse"), sf.FEN_OK)
+        self.assertNotEqual(sf.validate_fen(fen, "crazyhouse"), sf.FEN_OK)
         self.assertEqual(len(sf.legal_moves("crazyhouse", fen, [])), 52)
+        fen = sf.get_fen("crazyhouse", "4k3/8/8/8/8/8/4p3/4K3[{}] w - - 0 1".format("P" * 1000), [])
+        self.assertEqual(sf.validate_fen(fen, "crazyhouse"), sf.FEN_OK)
+        self.assertNotEqual(sf.validate_fen(fen.replace("[", "[P"), "crazyhouse"), sf.FEN_OK)
+        self.assertEqual(sf.get_fen("crazyhouse", fen, ["e1e2"]).count("P"), fen.count("P") + 1)
+        for variant in ("flipello", "flipello10"):
+            self.assertEqual(sf.validate_fen(sf.start_fen(variant), variant), sf.FEN_OK)
 
     def test_two_boards(self):
         self.assertFalse(sf.two_boards("chess"))

@@ -1151,6 +1151,21 @@ inline FenValidation validate_fen(const std::string& fen, const Variant* v, bool
     {
         if (check_pocket_info(fenParts[0], nbRanks, v, pocket) == NOK)
             return FEN_INVALID_POCKET_INFO;
+
+        // Same limits as in Position::set()
+        std::ptrdiff_t nbPieces = 0;
+        if (!v->capturesToHand)
+            for (char c : v->pieceToChar)
+                nbPieces = std::max(nbPieces, std::count(pocket.begin(), pocket.end(), c));
+        else if (!pocket.empty())
+            nbPieces = std::count_if(fenParts[0].begin(), fenParts[0].end(), [&](char c) {
+                return contains(v->pieceToChar, c) || contains(v->pieceToCharSynonyms, c);
+            });
+        if (nbPieces >= SQUARE_NB)
+        {
+            std::cerr << "Too many pieces in hand." << std::endl;
+            return FEN_INVALID_POCKET_INFO;
+        }
     }
 
     // check for number of kings

@@ -699,11 +699,8 @@ Variant* VariantParser<DoCheck>::parse(Variant* v) {
     // and would lead to crashes or incorrect move generation/game results,
     // so the variant is rejected (see VariantMap::parse_istream).
 
-    // King and rook have to stay on the board.
-    if (v->castling
-        && (v->castlingRank > v->maxRank || v->castlingKingsideFile == FILE_A
-            || v->castlingQueensideFile == FILE_MAX))
-        errors.push_back("Castling leads to squares outside of the board.");
+    if (v->castling && v->castlingRank > v->maxRank)
+        errors.push_back("castlingRank is outside of the board.");
 
     // Drops are generated without a gating square, but walling would still
     // place a wall on the square decoded from the drop move.
