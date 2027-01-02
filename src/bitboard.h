@@ -34,7 +34,7 @@ bool probe(Square wksq, Square wpsq, Square bksq, Color us);
 
 namespace Bitboards {
 
-void        init_pieces();
+void        init_pieces(PieceSet pieceTypes);
 void        init();
 void        init_squares();
 std::string pretty(Bitboard b);

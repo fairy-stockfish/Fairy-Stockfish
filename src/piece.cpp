@@ -192,7 +192,7 @@ PieceInfo* janggi_elephant_piece() {
 }
 }
 
-void PieceMap::init(const Variant* v) {
+void PieceMap::init() {
     clear_all();
     add(PAWN, from_betza("fmWfceF", "pawn"));
     add(KNIGHT, from_betza("N", "knight"));
@@ -231,9 +231,25 @@ void PieceMap::init(const Variant* v) {
     add(COMMONER, from_betza("K", "commoner"));
     add(CENTAUR, from_betza("KN", "centaur"));
     add(KING, from_betza("K", "king"));
-    // Add custom pieces
+    // Custom pieces can not move until they are set by a variant
     for (PieceType pt = CUSTOM_PIECES; pt <= CUSTOM_PIECES_END; ++pt)
-        add(pt, from_betza(v != nullptr ? v->customPiece[pt - CUSTOM_PIECES] : "", ""));
+        add(pt, from_betza("", ""));
+}
+
+// Sets the custom pieces to those of the variant and returns the ones that differ
+PieceSet PieceMap::set_custom_pieces(const Variant* v) {
+    PieceSet changed = NO_PIECE_SET;
+    for (auto it = find(CUSTOM_PIECES); it->first <= CUSTOM_PIECES_END; ++it)
+    {
+        const std::string& betza = v->customPiece[it->first - CUSTOM_PIECES];
+        if (it->second->betza != betza)
+        {
+            delete it->second;
+            it->second = from_betza(betza, "");
+            changed |= it->first;
+        }
+    }
+    return changed;
 }
 
 void PieceMap::add(PieceType pt, const PieceInfo* p) {

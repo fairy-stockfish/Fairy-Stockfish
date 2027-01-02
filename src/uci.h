@@ -47,7 +47,6 @@ constexpr char SepChar = ';';
 #endif
 
 void init_variant(const Variant* v);
-void reset_variant_cache();
 
 class Option;
 
