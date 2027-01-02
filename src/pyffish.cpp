@@ -59,8 +59,8 @@ bool buildPosition(Position&     pos,
         fen = v->startFen.c_str();
     pos.set(v, std::string(fen), chess960, &states->back(), nullptr);
 
-    // parse move list
-    int numMoves = PyList_Size(moveList);
+    // parse optional move list
+    int numMoves = moveList ? PyList_Size(moveList) : 0;
     for (int i = 0; i < numMoves; i++)
     {
         Move m = parseMove(pos, PyUnicode_AsUTF8(PyList_GetItem(moveList, i)));
@@ -102,13 +102,17 @@ extern "C" PyObject* pyffish_setOption(PyObject* self, PyObject* args) {
 
     if (Options.count(name))
     {
-        PyObject* Value = PyUnicode_AsEncodedString(PyObject_Str(valueObj), "UTF-8", "strict");
-        Options[name]   = std::string(PyBytes_AS_STRING(Value));
-        Py_XDECREF(Value);
+        PyObject*   valueStr = PyObject_Str(valueObj);
+        const char* value    = valueStr ? PyUnicode_AsUTF8(valueStr) : nullptr;
+        if (value)
+            Options[name] = std::string(value);
+        Py_XDECREF(valueStr);
+        if (!value)
+            return NULL;
     }
     else
     {
-        PyErr_SetString(PyExc_ValueError, (std::string("No such option ") + name + "'").c_str());
+        PyErr_SetString(PyExc_ValueError, (std::string("No such option '") + name + "'").c_str());
         return NULL;
     }
     Py_RETURN_NONE;
@@ -176,7 +180,6 @@ extern "C" PyObject* pyffish_capturesToHand(PyObject* self, PyObject* args) {
 
 // INPUT variant, fen, move
 extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject* args) {
-    PyObject*   moveList = PyList_New(0);
     Position    pos;
     const char *fen, *variant, *move;
 
@@ -187,12 +190,8 @@ extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject* args) {
         return NULL;
     }
     StateListPtr states(new std::deque<StateInfo>(1));
-    if (!buildPosition(pos, states, variant, fen, moveList, chess960))
-    {
-        Py_XDECREF(moveList);
+    if (!buildPosition(pos, states, variant, fen, nullptr, chess960))
         return NULL;
-    }
-    Py_XDECREF(moveList);
     Move m = parseMove(pos, move);
     if (m == MOVE_NONE)
         return NULL;
@@ -201,7 +200,7 @@ extern "C" PyObject* pyffish_getSAN(PyObject* self, PyObject* args) {
 
 // INPUT variant, fen, movelist
 extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject* args) {
-    PyObject *  sanMoves = PyList_New(0), *moveList;
+    PyObject*   moveList;
     Position    pos;
     const char *fen, *variant;
 
@@ -213,13 +212,11 @@ extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject* args) {
         return NULL;
     }
     StateListPtr states(new std::deque<StateInfo>(1));
-    if (!buildPosition(pos, states, variant, fen, sanMoves, chess960))
-    {
-        Py_XDECREF(sanMoves);
+    if (!buildPosition(pos, states, variant, fen, nullptr, chess960))
         return NULL;
-    }
 
-    int numMoves = PyList_Size(moveList);
+    PyObject* sanMoves = PyList_New(0);
+    int       numMoves = PyList_Size(moveList);
     for (int i = 0; i < numMoves; i++)
     {
         Move m = parseMove(pos, PyUnicode_AsUTF8(PyList_GetItem(moveList, i)));
@@ -244,7 +241,7 @@ extern "C" PyObject* pyffish_getSANmoves(PyObject* self, PyObject* args) {
 
 // INPUT variant, fen, move list
 extern "C" PyObject* pyffish_legalMoves(PyObject* self, PyObject* args) {
-    PyObject *  legalMoves = PyList_New(0), *moveList;
+    PyObject*   moveList;
     Position    pos;
     const char *fen, *variant;
 
@@ -256,10 +253,8 @@ extern "C" PyObject* pyffish_legalMoves(PyObject* self, PyObject* args) {
 
     StateListPtr states(new std::deque<StateInfo>(1));
     if (!buildPosition(pos, states, variant, fen, moveList, chess960))
-    {
-        Py_XDECREF(legalMoves);
         return NULL;
-    }
+    PyObject* legalMoves = PyList_New(0);
     for (const auto& m : MoveList<LEGAL>(pos))
     {
         PyObject* moveStr;
@@ -453,7 +448,6 @@ extern "C" PyObject* pyffish_validateFen(PyObject* self, PyObject* args) {
 
 // INPUT variant, fen
 extern "C" PyObject* pyffish_getFogFEN(PyObject* self, PyObject* args) {
-    PyObject*   moveList = PyList_New(0);
     Position    pos;
     const char *fen, *variant;
 
@@ -463,10 +457,7 @@ extern "C" PyObject* pyffish_getFogFEN(PyObject* self, PyObject* args) {
         return NULL;
     }
     StateListPtr states(new std::deque<StateInfo>(1));
-    bool         ok = buildPosition(pos, states, variant, fen, moveList, chess960);
-
-    Py_XDECREF(moveList);
-    if (!ok)
+    if (!buildPosition(pos, states, variant, fen, nullptr, chess960))
         return NULL;
     return Py_BuildValue("s",
                          pos.fen(sfen, showPromoted, countStarted, "-", pos.fog_area()).c_str());

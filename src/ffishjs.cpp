@@ -67,16 +67,25 @@ inline void save_pop_back(std::string& s) {
     }
 }
 
+// The stack pointer while no function is running
+EM_JS(int, save_stack, (), { return stackSave(); });
+static const int stackBase = save_stack();
+
+// Throws a JavaScript error, since C++ exceptions are disabled. The C++ stack is not
+// unwound, so reset the stack pointer to not lose a part of the stack with each error.
+EM_JS(void, throw_error, (const char* message, int stack), {
+    var error = new Error(UTF8ToString(message));
+    stackRestore(stack);
+    throw error;
+});
+
 const Variant* get_variant(const std::string& uciVariant) {
     initialize_stockfish();
     if (uciVariant.size() == 0 || uciVariant == "Standard" || uciVariant == "standard")
         return variants.find("chess")->second;
     auto it = variants.find(uciVariant);
     if (it == variants.end())
-        // throw a JavaScript error, since C++ exceptions are disabled
-        emscripten::val::global("Error")
-          .new_(std::string("Unknown variant '") + uciVariant + "'")
-          .throw_();
+        throw_error(("Unknown variant '" + uciVariant + "'").c_str(), stackBase);
     return it->second;
 }
 
@@ -569,6 +578,13 @@ size_t find_line_end(const std::string& pgn, size_t curIdx) {
     return std::min(pgn.find('\n', curIdx), pgn.size());
 }
 
+// Returns the index of the next occurrence of the character in the line or the end of the line
+size_t find_in_line(const std::string& pgn, char c, size_t curIdx, size_t lineEnd) {
+    while (curIdx < lineEnd && pgn[curIdx] != c)
+        ++curIdx;
+    return std::min(curIdx, lineEnd);
+}
+
 bool skip_comment(const std::string& pgn, size_t& curIdx, size_t& lineEnd) {
     curIdx = pgn.find('}', curIdx);
     if (curIdx == std::string::npos)
@@ -598,9 +614,9 @@ Game read_game_pgn(std::string pgn) {
             // parse header
             // look for item
             size_t headerKeyStart  = lineStart + 1;
-            size_t headerKeyEnd    = pgn.find(' ', lineStart);
-            size_t headerItemStart = pgn.find('"', headerKeyEnd) + 1;
-            size_t headerItemEnd   = pgn.find('"', headerItemStart);
+            size_t headerKeyEnd    = find_in_line(pgn, ' ', headerKeyStart, lineEnd);
+            size_t headerItemStart = find_in_line(pgn, '"', headerKeyEnd, lineEnd - 1) + 1;
+            size_t headerItemEnd   = find_in_line(pgn, '"', headerItemStart, lineEnd);
 
             // put item into list
             game.header[pgn.substr(headerKeyStart, headerKeyEnd - headerKeyStart)] =
@@ -681,16 +697,13 @@ Game read_game_pgn(std::string pgn) {
                 if (pgn[curIdx] == '$')
                 {
                     // we are at a glyph
-                    curIdx = std::min(pgn.find(' ', curIdx), lineEnd);
+                    curIdx = find_in_line(pgn, ' ', curIdx, lineEnd);
                 }
 
                 if (pgn[curIdx] >= '0' && pgn[curIdx] <= '9')
                 {
                     // we are at a move number -> look for next point
-                    curIdx = pgn.find('.', curIdx);
-                    if (curIdx == std::string::npos)
-                        break;
-                    ++curIdx;
+                    curIdx = find_in_line(pgn, '.', curIdx, lineEnd) + 1;
                     // increment if we're at a space
                     while (curIdx < pgn.size() && pgn[curIdx] == ' ')
                         ++curIdx;
@@ -699,7 +712,7 @@ Game read_game_pgn(std::string pgn) {
                         ++curIdx;
                 }
                 // extract sanMove
-                size_t sanMoveEnd = std::min(pgn.find(' ', curIdx), lineEnd);
+                size_t sanMoveEnd = find_in_line(pgn, ' ', curIdx, lineEnd);
                 if (sanMoveEnd > curIdx)
                 {
                     std::string sanMove = pgn.substr(curIdx, sanMoveEnd - curIdx);

@@ -60,7 +60,9 @@ describe('Board(uciVariant) with unknown variant', function () {
     chai.expect(() => ffish.capturesToHand(variant)).to.throw("Unknown variant");
     chai.expect(() => ffish.startingFen(variant)).to.throw("Unknown variant");
     chai.expect(() => ffish.validateFen("8/8/8/8/8/8/8/8 w - - 0 1", variant)).to.throw("Unknown variant");
-    // the module remains usable afterwards
+    // the module remains usable afterwards, also after many errors
+    for (let i = 0; i < 60000; ++i)
+      try { ffish.startingFen(variant); } catch (e) {}
     const board = new ffish.Board("chess");
     chai.expect(board.fen()).to.equal("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     board.delete();
@@ -1079,6 +1081,16 @@ describe('game.mainlineMoves()', function () {
        chai.expect(game.mainlineMoves()).to.equal('e2e4 b8c6 b1c3 g8f6 d2d4 d7d5 e4e5 f6e4 f1b5 a7a6 b5c6 b7c6 g1e2 c8f5 e1g1 e7e6 f2f3 e4c3 b2c3 h7h5 N@e3 N@h4 N@a5 B@d7 e3f5 h4f5 B@b7 N@e3 a5c6 e3d1 c6d8 a8d8 f1d1 Q@b5 b7a6 b5a6 P@d3 N@e3 c1e3 f5e3 P@d6 e3d1 a1d1 B@e3 g1h1 f8d6 e5d6 a6d6 B@b4 d6b4 c3b4 P@f2 Q@f1 R@g1 f1g1 f2g1q d1g1 P@f2 N@g6 f2g1q e2g1 Q@e7 Q@d6 f7g6 d6e7 e8e7 R@f7 e7f7 N@e5 f7g8 N@f6 g7f6 Q@f7');
        game.delete();
      });
+  });
+});
+
+describe('ffish.readGamePGN(pgn) with incomplete headers', function () {
+  it("it limits headers to their line", () => {
+    const game = ffish.readGamePGN('[Event\n[Site "Test\n' + '[\n'.repeat(100000) + '\n1. e4 *');
+    chai.expect(game.headers("Event")).to.equal("");
+    chai.expect(game.headers("Site")).to.equal("Test");
+    chai.expect(game.mainlineMoves()).to.equal("e2e4");
+    game.delete();
   });
 });
 
