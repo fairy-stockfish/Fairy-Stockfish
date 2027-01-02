@@ -12,6 +12,13 @@ before(() => {
   });
 });
 
+describe('Functions without a board', function () {
+  it("they work before the first board is created", () => {
+    chai.expect(ffish.startingFen("chess")).to.equal("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+    chai.expect(ffish.variants().split(" ")).to.include("chess");
+  });
+});
+
 describe('ffish.loadVariantConfig(config)', function () {
   it("it loads a custom variant configuration from a string", () => {
     fs = require('fs');
