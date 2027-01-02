@@ -1735,7 +1735,9 @@ bool Position::gives_check(Move m) const {
                 & square<KING>(~sideToMove))
                 return true;
         }
-        else if (AttackRiderTypes[movePt] & (HOPPING_RIDERS | ASYMMETRICAL_RIDERS))
+        // The check squares can only be used for riders with symmetric attacks that
+        // are neither blocked nor enabled by the square the piece leaves
+        else if (AttackRiderTypes[movePt] & NON_SLIDING_RIDERS)
         {
             if (attacks_bb(sideToMove, movePt, to, occupied) & square<KING>(~sideToMove))
                 return true;
